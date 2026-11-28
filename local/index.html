@@ -179,6 +179,17 @@ h2{font-size:clamp(30px,4vw,46px);font-weight:400;letter-spacing:-.03em;margin:0
 .semantic-aspect-section p{margin:0;font-size:14px;line-height:1.55;color:var(--ink)}
 @media(max-width:760px){.semantic-aspect-card summary{padding:15px 16px}.semantic-aspect-body{padding:2px 16px 16px}.semantic-aspect-title{font-size:17px}}
 </style>
+
+<style>
+.results-guide { font-size: 13px; line-height: 1.55; }
+.results-guide > summary { cursor: pointer; font-size: 15px; font-weight: 700; }
+.results-guide > summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
+.results-guide-content { padding-top: 8px; }
+.results-guide-content p { margin: 0; }
+.results-guide-content p + p { margin-top: 7px; }
+.profile-low-participation-note > summary { cursor: pointer; font-weight: 700; }
+.profile-low-participation-note > p { margin: 6px 0 0; }
+</style>
 </head>
 <body>
 <div id="app">
@@ -296,7 +307,7 @@ function validateBackupResearch(r){
     for(const e of p.envs){
       if(!e||typeof e!=='object'||typeof e.id!=='string'||envIds.has(e.id))throw new Error('Робочі середовища мають відсутні або дубльовані ідентифікатори.');
       envIds.add(e.id);envOwners.set(e.id,p.id);
-      const envError=validateEnvironmentValues(String(e.name||'').trim());
+      const envError=validateEnvironmentValues(String(e.name||'').trim())||validateSurveyInvitations(e.invitedTotal,e.invitedManagers);
       if(envError)throw new Error(`Некоректне робоче середовище «${e.name||'Без назви'}»: ${envError}`);
       const sr=e.survey?.results;
       if(sr){
@@ -427,12 +438,32 @@ function summary(){
     next
   };
 }
+function surveyInvitationFields(prefix,e){
+  return `<div class="field"><label for="${prefix}-invited-total">Скільки людей запросили до опитування?</label><input id="${prefix}-invited-total" type="number" min="0" step="1" value="${h(e?.invitedTotal??'')}"></div>
+    <div class="field"><label for="${prefix}-invited-managers">Скільки з них мають прямих підлеглих?</label><input id="${prefix}-invited-managers" type="number" min="0" step="1" value="${h(e?.invitedManagers??'')}"></div>
+    <p class="field full small muted" style="margin:0">Вкажіть кількість запрошених у цьому робочому середовищі за поточний період. До загальної кількості включіть і керівників. Якщо керівників не запрошували, введіть 0.</p>`;
+}
+function readSurveyInvitations(prefix){
+  const total=$('#'+prefix+'-invited-total'),managers=$('#'+prefix+'-invited-managers');
+  if(!total.reportValidity()||!managers.reportValidity())return null;
+  const invitedTotal=total.value===''?null:Number(total.value);
+  const invitedManagers=managers.value===''?null:Number(managers.value);
+  const error=validateSurveyInvitations(invitedTotal,invitedManagers);
+  if(error){alert(error);return null}
+  return {invitedTotal,invitedManagers};
+}
+function validateSurveyInvitations(total,managers){
+  if([total,managers].some(n=>n!=null&&(!Number.isSafeInteger(n)||n<0)))return 'Вкажіть кількість запрошених цілим невід’ємним числом.';
+  if(total!=null&&managers!=null&&managers>total)return 'Кількість запрошених керівників не може перевищувати загальну кількість запрошених.';
+  return '';
+}
 function firstEnvForm(){
   return `<form id="first-env" class="first-env-form">
     <h3>Додайте перше робоче середовище</h3>
     <p class="muted">Визначте групу працівників, результати якої аналізуватимуться окремо.</p>
     <div class="form-grid">
       <div class="field full"><label for="fen">Назва робочого середовища *</label><input id="fen" required placeholder="Наприклад, Центральний офіс"></div>
+      ${surveyInvitationFields("first")}
       <div class="field full"><div class="notice"><strong>Мінімальна вибірка для окремого аналізу</strong><br>Портал автоматично визначить кількість валідних анкет після завантаження результатів. Для аналізу потрібно щонайменше 20 валідних анкет працівників і 10 валідних анкет керівників.</div></div>
     </div>
     <div class="card-actions"><button class="btn primary" type="submit">Додати робоче середовище</button></div>
@@ -789,7 +820,6 @@ function dash(){
 
 
     ${weatherMapHtml(rows,e)}
-    <div class="notice"><strong>Як читати детальні результати</strong><br>Погодний статус допомагає визначити, де зосередити увагу. Він не замінює аналізу причин і не означає, що за статусу «Ясно» подальший моніторинг не потрібен. Три джерела не усереднюються в один загальний бал.</div>
     <div class="dashboard-grid">${rows.map(r=>matrixModule(r)).join('')}</div>
     <div class="card-actions" style="margin-top:18px"><button class="btn secondary" data-a="plan">Перейти до Плану організаційних дій</button></div>
   </div>`
@@ -1420,7 +1450,7 @@ function modal(){
     <p>Буде видалено параметри дослідження, агреговані результати, організаційний чекап і План організаційних дій. Повернути їх можна буде лише з раніше завантаженої резервної копії.</p>
     <div class="modal-actions"><button class="btn ghost" data-a="close">Скасувати</button><button class="btn secondary" data-a="backup-download">Спочатку завантажити копію</button><button class="btn danger" data-a="confirm-delete">Видалити дані</button></div>
   </div></div>`;
-  if(m.t==='env')return `<div class="modal-backdrop"><div class="modal"><h3>${m.edit?'Редагувати робоче середовище':'Додати робоче середовище'}</h3><div class="form-grid"><div class="field full"><label for="en">Назва робочого середовища *</label><input id="en" value="${h(m.e?.name||'')}"></div><div class="field full"><div class="notice"><strong>Мінімальна вибірка для окремого аналізу</strong><br>Портал автоматично визначить кількість валідних анкет після завантаження результатів. Для аналізу потрібно щонайменше 20 валідних анкет працівників і 10 валідних анкет керівників.</div></div></div><div class="modal-actions"><button class="btn ghost" data-a="close">Скасувати</button><button class="btn primary" data-a="save-env">${m.edit?'Зберегти зміни':'Додати'}</button></div></div></div>`;
+  if(m.t==='env')return `<div class="modal-backdrop"><div class="modal"><h3>${m.edit?'Редагувати робоче середовище':'Додати робоче середовище'}</h3><div class="form-grid"><div class="field full"><label for="en">Назва робочого середовища *</label><input id="en" value="${h(m.e?.name||'')}"></div>${surveyInvitationFields("environment",m.e)}<div class="field full"><div class="notice"><strong>Мінімальна вибірка для окремого аналізу</strong><br>Портал автоматично визначить кількість валідних анкет після завантаження результатів. Для аналізу потрібно щонайменше 20 валідних анкет працівників і 10 валідних анкет керівників.</div></div></div><div class="modal-actions"><button class="btn ghost" data-a="close">Скасувати</button><button class="btn primary" data-a="save-env">${m.edit?'Зберегти зміни':'Додати'}</button></div></div></div>`;
   if(m.t==='upload'){
     let body='';
     if(m.step===1){
@@ -1439,7 +1469,17 @@ function modal(){
         let preview=(eOk&&lOk)?M.map((name,i)=>'<div class="calc-row"><strong>'+(i+1)+'. '+h(name)+'</strong><span>'+chip(m.calc.e.modules[i+1].status,'Працівники')+'</span><span>'+chip(m.calc.l.modules[i+1].status,'Керівники')+'</span></div>').join(''):'';
         resultHtml='<div class="success-box"><strong>Файл пройшов перевірку.</strong><br>Працівники: '+m.calc.e.totalResponses+'; керівники: '+m.calc.l.totalResponses+'.</div>';
         if(!eOk)resultHtml+='<div class="warning-box"><strong>Недостатньо відповідей працівників</strong><p>Аналіз відповідей працівників для цього робочого середовища поки неможливий: отримано '+m.calc.e.totalResponses+' валідних анкет із необхідних 20. Потрібно отримати ще щонайменше '+m.calc.e.missingResponses+' валідних відповідей.</p></div>';
-        if(!lOk)resultHtml+='<div class="warning-box"><strong>Недостатньо відповідей керівників</strong><p>Аналіз відповідей керівників для цього робочого середовища поки неможливий: отримано '+m.calc.l.totalResponses+' валідних анкет із необхідних 10. Потрібно отримати ще щонайменше '+m.calc.l.missingResponses+' валідних відповідей.</p></div>';
+        if(!lOk){
+          const {totalResponses,minimumRequired,missingResponses}=m.calc.l;
+          const received=totalResponses===1?'1 валідну анкету керівника':`${totalResponses} валідн${totalResponses>=2&&totalResponses<=4?'і анкети':'их анкет'} керівників`;
+          const needed=missingResponses===1?'1 анкету':`${missingResponses} ${missingResponses<=4?'анкети':'анкет'}`;
+          const available=totalResponses===1?'отриману анкету':totalResponses===2?'обидві анкети':`всі ${totalResponses} ${totalResponses<=4?'анкети':'анкет'}`;
+          const guidance=totalResponses>0
+            ?` Якщо це неможливо, окремо проаналізуйте ${available} у вихідному файлі опитування, щоб врахувати досвід керівників та їхні потреби в організації роботи й підтримці.`
+            :'';
+          const message=`Отримано ${received}. Для розрахунку статусів потрібно щонайменше ${minimumRequired}. За можливості зберіть ще ${needed}.${guidance}`;
+          resultHtml+='<div class="warning-box"><strong>Недостатньо відповідей керівників</strong><p>'+h(message)+'</p></div>';
+        }
         if(eOk&&lOk)resultHtml+='<div class="calc-preview">'+preview+'</div>';
         if(m.replace)resultHtml+='<div class="notice">Для цього робочого середовища вже є результати. Завантажте актуальний повний файл із усіма відповідями, отриманими на цей момент. Прийняття нового файлу повністю замінить попередній розрахунок для цього робочого середовища; дані не додаються до попереднього імпорту.</div>';
       }
@@ -1521,7 +1561,8 @@ document.addEventListener('submit',e=>{
     e.preventDefault();
     let name=$('#fen').value.trim();
     const error=validateEnvironmentValues(name);if(error)return alert(error);
-    period().envs.push({id:uid('e'),name,survey:{}});
+    const invitations=readSurveyInvitations('first');if(!invitations)return;
+    period().envs.push({id:uid('e'),name,...invitations,survey:{}});
     save();render();return
   }
   if(e.target.id!=='setup')return;
@@ -1597,10 +1638,9 @@ document.addEventListener('click',async e=>{
   if(a==='save-env'){
     let name=$('#en').value.trim();
     const error=validateEnvironmentValues(name);if(error)return alert(error);
-    if(S.modal.edit){
-      const edited=S.modal.e;Object.assign(edited,{name})
-    }
-    else period().envs.push({id:uid('e'),name,survey:{}});
+    const invitations=readSurveyInvitations('environment');if(!invitations)return;
+    if(S.modal.edit)Object.assign(S.modal.e,{name,...invitations});
+    else period().envs.push({id:uid('e'),name,...invitations,survey:{}});
     S.modal=null;save();render();return
   }
   if(a==='save-research'){
@@ -2523,7 +2563,7 @@ function barometerCleanVisibleText(root){
   while(walker.nextNode())nodes.push(walker.currentNode);
   for(const node of nodes){
     const parent=node.parentElement;
-    if(!parent||parent.closest('script,style'))continue;
+    if(!parent||parent.closest('script,style,.profile-low-participation-note'))continue;
     const cleaned=barometerVisibleTextCleanup(node.nodeValue);
     if(cleaned!==node.nodeValue)node.nodeValue=cleaned
   }
@@ -3660,7 +3700,7 @@ function profileV45ModuleHtml(row,mod,interactive=false){
  return '<section class="profile-v45-module module-card matrix" id="matrix-'+row.m+'"><div class="profile-v45-heading"><h3>'+row.m+'. '+h(M[row.m-1])+'</h3></div><div class="profile-status-row">'+profileV45Icons(statuses)+'</div>'+interpretation+'</section>';
 }
 barometerSemanticModuleMarkup=function(row){return profileV45ModuleHtml(row,profileV45Analysis().modules[row.m],true)};
-matrixModule=function(row){return (row.m===1&&profileV45AvailableColumns().some(s=>s!=='P')?profileV45SharedRules(true):'')+barometerSemanticModuleMarkup(row)};
+matrixModule=function(row){return barometerSemanticModuleMarkup(row)};
 barometerReportModules=function(analysis,rows){return (analysis.input.E.eligible||analysis.input.L.eligible?profileV45SharedRules(false):'')+rows.map(row=>profileV45ModuleHtml(row,analysis.modules[row.m])).join('')};
 const profileV45PreviousReport=buildReportHtml;
 buildReportHtml=function(eobj){
@@ -3681,14 +3721,40 @@ function profileV45SourceState(eobj=env(S.env)){
  }
  out.P={kind:period()?.checkup?.done?'available':'unfinished'};return out;
 }
-function profileV45SourceNotes(eobj){
+function surveyParticipationLevel(responded,invited){
+  if(invited==null||invited<=0||responded>invited)return null;
+  const responsesForComparison=BigInt(responded)*100n;
+  const invitedForComparison=BigInt(invited);
+  return responsesForComparison<invitedForComparison*50n?'низький'
+    :responsesForComparison<=invitedForComparison*70n?'помірний':'високий';
+}
+function surveyParticipationText(label,responded,invited){
+  if(invited==null)return `${label}: отримано ${responded} валідних анкет. Вкажіть кількість запрошених у налаштуваннях робочого середовища, щоб побачити відсоток участі.`;
+  if(responded>invited)return `${label}: отримано ${responded} валідних анкет, запрошено ${invited}. Перевірте кількість запрошених і завантажений файл.`;
+  if(invited===0)return `${label}: 0 запрошених.`;
+  const rate=responded/invited*100;
+  const level=surveyParticipationLevel(responded,invited);
+  const connector=invited>=100&&invited<200?'зі':'із';
+  return `${label}: ${responded} ${connector} ${invited} запрошених (${fmtPct(rate)}, ${level} рівень участі).`;
+}
+function profileV45SourceNotes(eobj,report=false){
  const sources=profileV45SourceState(eobj),company=eobj?.scope==='company';
  if(company)return ['Показано стан організаційних практик компанії за завершеним чекапом. Досвід працівників і керівників у цьому перегляді не оцінюється.'];
- const notes=sources.P.kind==='available'?['Організаційний чекап відображає стан практик на рівні компанії.']:['Організаційний чекап не завершено.'];
+ const notes=[];
+ if(report&&sources.P.kind==='available')notes.push('Організаційний чекап відображає стан практик на рівні компанії.');
+ if(sources.P.kind==='unfinished')notes.push('Організаційний чекап не завершено.');
+ if(!report&&getSurveyResults(eobj)){
+  notes.push(surveyParticipationText('Участь в опитуванні працівників',sources.E.total,eobj.invitedTotal));
+  const managerParticipation=surveyParticipationText('Участь керівників із прямими підлеглими',sources.L.total,eobj.invitedManagers);
+  const managerStatusNote=sources.L.kind!=='available'&&(sources.L.total>0||eobj.invitedManagers!==0)
+    ?' Для розрахунку статусів організаційної погоди за відповідями керівників потрібно щонайменше 10 валідних анкет.'
+    :'';
+  notes.push(managerParticipation+managerStatusNote);
+ }
  for(const source of ['E','L']){
   const {kind,total}=sources[source],label=source==='E'?'працівників':'керівників';
   if(kind==='absent')notes.push(`Даних ${label} немає. Це джерело не використовується для висновків.`);
-  if(kind==='insufficient')notes.push(`Відповідей ${label} недостатньо для окремого аналізу: ${total} валідних анкет. Статуси й висновки за цим джерелом не формуються.`);
+  if(kind==='insufficient'&&(report||source==='E'))notes.push(`Відповідей ${label} недостатньо для окремого аналізу: ${total} валідних анкет. Статуси й висновки за цим джерелом не формуються.`);
  }
  return notes;
 }
@@ -3711,11 +3777,46 @@ actualResultModel=function(){
  const state=profileV45SourceState();
  return profileV45ResultModel().map(row=>({...row,e:state.E.kind==='absent'?null:row.e,l:state.L.kind==='absent'?null:row.l}));
 };
+function profileResultsGuide(){
+  return `<details class="notice results-guide">
+    <summary>Як читати результати</summary>
+    <div class="results-guide-content">
+      <p>Результати опитувань працівників і керівників та організаційного чекапу показано окремо. Статус модуля підказує, що варто уточнити і де можуть знадобитися організаційні зміни.</p>
+      <p><strong>Опитування працівників і керівників.</strong> Відсоток біля статусу не означає частку респондентів і не відображає рівень психосоціальної безпеки. Він показує середню частку відповідей на твердження модуля. Наприклад, «80% сприятливих» означає, що в анкетах у середньому 80% відповідей на твердження модуля сприятливі. Біля «Ясно» показано частку сприятливих відповідей, коли їх щонайменше 75%, а несприятливих менше 15%. Біля «Бурі» показано частку несприятливих відповідей, коли їх 30% чи більше. Біля «Хмарно» показано частку несприятливих, коли їх щонайменше 15%, але менше 30%. Якщо несприятливих менше 15%, показано частку нейтральних відповідей («Частково погоджуюся, частково ні»). Якщо середні показники модуля відповідають умовам «Ясно», але відповіді на окреме твердження вказують на проблему, карта показує «Хмарно» з підписом «є проблемний аспект». У розділі «Інтерпретація» можна уточнити, якого твердження це стосується. «Туман» означає, що для висновку за модулем бракує даних, хоча анкет у групі достатньо. Так буває, коли більш ніж у половині анкет для більшості тверджень модуля обрано варіант «Не стосується моєї роботи».</p>
+      <p><strong>Організаційний чекап.</strong> «Ясно» означає, що всі практики модуля реалізовано повністю. «Буря (є суттєва прогалина)» означає, що не реалізовано принаймні дві будь-які практики модуля або хоча б одну критичну практику, яка забезпечує базовий захист від психосоціальних ризиків. «Хмарно (є окремі прогалини)» означає, що суттєвої прогалини не виявлено, але деякі практики реалізовано частково, одну некритичну не реалізовано або для однієї чи двох практик обрано варіант «Недостатньо підтверджених даних для оцінювання». Якщо варіант «Недостатньо підтверджених даних для оцінювання» обрано для трьох або більше практик модуля, карта показує «Туман». Якщо водночас виявлено суттєву прогалину, карта показує «Бурю».</p>
+    </div>
+  </details>`;
+}
+function profileLowParticipationNote(eobj,surveyResults){
+ const lowGroups=[
+  {name:'працівників',total:surveyResults?.e?.totalResponses,invited:eobj?.invitedTotal},
+  {name:'керівників',total:surveyResults?.l?.totalResponses,invited:eobj?.invitedManagers},
+ ].filter(({total,invited})=>total!=null&&surveyParticipationLevel(total,invited)==='низький');
+ if(!lowGroups.length)return '';
+
+ const groupNames=lowGroups.map(group=>group.name).join(' і ');
+ const respondingGroups=lowGroups.filter(group=>group.total>0).map(group=>group.name).join(' і ');
+ const groupsWithoutResponses=lowGroups.filter(group=>group.total===0).map(group=>group.name).join(' і ');
+ const context=[
+  respondingGroups?`За низької участі відповіді можуть відображати лише частину досвіду ${respondingGroups} цього робочого середовища.`:'',
+  groupsWithoutResponses?`Від запрошених ${groupsWithoutResponses} цього робочого середовища отримано 0 валідних анкет.`:'',
+ ].filter(Boolean).join(' ');
+
+ let guidance;
+ if(lowGroups.length===2){
+  guidance='Запросіть учасників із різних команд або змін до добровільних фокус-груп. Проведіть окремі групи для працівників і для керівників. З працівниками з’ясуйте, у яких робочих ситуаціях виникають проблеми, а з керівниками – що ускладнює організацію роботи команд і якої підтримки вони потребують. В обох групах уточніть, що могло завадити участі в опитуванні.</p><p>Проводьте фокус-групи без присутності керівників, яким підпорядковуються учасники. Доручіть модерацію фахівцю, якому учасники довіряють і який перебуває поза їхньою лінією підпорядкування. Для чутливих тем або якщо учасники побоюються наслідків за відвертість, запропонуйте окремий анонімний канал. Узагальнюйте висновки без деталей, за якими можна впізнати учасників.';
+ }else if(groupNames==='керівників'){
+  guidance='Запросіть керівників із різних команд або змін до добровільних фокус-груп. З’ясуйте, що ускладнює організацію роботи команд, якої підтримки потребують керівники та що могло завадити їхній участі в опитуванні.</p><p>Проводьте фокус-групи без присутності керівників, яким підпорядковуються учасники. Доручіть модерацію фахівцю, якому учасники довіряють і який перебуває поза їхньою лінією підпорядкування. Для чутливих тем запропонуйте окремий анонімний канал. Узагальнюйте висновки без деталей, за якими можна впізнати учасників.';
+ }else{
+  guidance='Щоб краще зрозуміти результати, запросіть працівників із різних команд або робочих змін до добровільних фокус-груп. Проводьте їх без присутності безпосередніх керівників і доручіть модерацію фахівцю, якому працівники довіряють і який не підпорядковується керівництву робочого середовища, що оцінюється. Для чутливих тем або якщо працівники побоюються наслідків за відвертість, запропонуйте окремий анонімний канал. З’ясуйте, у яких робочих ситуаціях виникають виявлені проблеми та що могло завадити участі в опитуванні. Підсумовуйте висновки без деталей, за якими можна впізнати учасників.';
+ }
+ return `<details class="profile-source-note profile-low-participation-note"><summary>Що робити за низької участі ${groupNames}</summary><p>${context} ${guidance}</p></details>`;
+}
 function profileV45WeatherMap(rows,eobj,report=false){
  const sources=profileV45AvailableColumns(eobj),labels={E:'Працівники',L:'Керівники',P:'Організаційний чекап'},sr=getSurveyResults(eobj);
  const table='<table class="'+(report?'summary-table':'weather-table')+'"><thead><tr><th>Модуль</th>'+sources.map(s=>'<th>'+labels[s]+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr><td>'+row.m+'. '+h(M[row.m-1])+'</td>'+sources.map(s=>'<td>'+(row[s.toLowerCase()]==null?'<span class="data-quality">Недостатньо даних</span>':mapStatusBadge(row[s.toLowerCase()],s,row.m,sr))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
  const surveyNote=sources.some(s=>s!=='P')?'<p class="weather-map-note">Джерела показано окремо; їх не усереднюють. У дужках наведено частку відповідей, що пояснює статус. «Туман» за достатньої вибірки означає нестачу застосовних даних.</p><p class="weather-map-note">«Ясно»: щонайменше 75% сприятливих і менше 15% несприятливих відповідей. «Буря»: щонайменше 30% несприятливих відповідей. «Хмарно»: змішаний профіль відповідей або наявність окремого проблемного аспекту.</p>':'';
- const tag=report?'section':'div';return '<'+tag+' class="'+(report?'summary-card':'weather-map')+'"><h'+(report?'2':'3')+'>Карта організаційної погоди</h'+(report?'2':'3')+'>'+profileV45SourceNotes(eobj).map(t=>'<p class="profile-source-note">'+h(t)+'</p>').join('')+table+surveyNote+'</'+tag+'>';
+ const tag=report?'section':'div';return '<'+tag+' class="'+(report?'summary-card':'weather-map')+'"><h'+(report?'2':'3')+'>Карта організаційної погоди</h'+(report?'2':'3')+'>'+profileV45SourceNotes(eobj,report).map(t=>'<p class="profile-source-note">'+h(t)+'</p>').join('')+(report?'':profileLowParticipationNote(eobj,sr))+table+(report?surveyNote:'')+'</'+tag+'>'+(report||eobj?.scope==='company'?'':profileResultsGuide());
 }
 weatherMapHtml=profileV45WeatherMap;
 reportMapHtml=function(rows,eobj){return profileV45WeatherMap(rows,eobj,true)};

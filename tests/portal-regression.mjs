@@ -376,12 +376,45 @@ test('survey weather thresholds, badges and problem-item safeguard follow final 
   }}});
   assert.match(map,/Буря \(30% неспр\. відп\.\)/);
   assert.doesNotMatch(map,/біля межі|неокругленими значеннями/);
-  assert.match(map,/«Буря»: щонайменше 30% несприятливих/);
+  assert.match(map,/Біля «Бурі» показано частку несприятливих відповідей, коли їх 30% чи більше/);
   assert.doesNotMatch(map,/«Буря»: менше 55% сприятливих/);
   assert.match(map,/<th[^>]*>Організаційний чекап<\/th>/);
   assert.doesNotMatch(map,/<th>Організаційні практики<\/th>/);
-  assert.match(map,/У дужках наведено частку відповідей, що пояснює статус/);
-  assert.match(map,/«Хмарно»: змішаний профіль відповідей або наявність окремого проблемного аспекту/);
+  assert.match(map,/<details class="notice results-guide">\s*<summary>Як читати результати<\/summary>/);
+  assert.match(map,/Відсоток біля статусу не означає частку респондентів/);
+  assert.match(map,/карта показує «Хмарно» з підписом «є проблемний аспект»/);
+});
+
+test('participation labels follow the public calculator before display rounding for both survey groups',()=>{
+  const {environment}=setRuntimeScenario();
+  environment.invitedTotal=4000;
+  environment.invitedManagers=3000;
+  environment.survey.results.l.totalResponses=2100;
+  const groups=[
+    ['e','Участь в опитуванні працівників',4000],
+    ['l','Участь керівників із прямими підлеглими',3000],
+  ];
+  for(const [source,label,invited] of groups){
+    for(const [responded,level] of [
+      [invited/2-1,'низький'],[invited/2,'помірний'],
+      [invited*0.7-1,'помірний'],[invited*0.7,'помірний'],[invited*0.7+1,'високий'],
+    ]){
+      environment.survey.results[source].totalResponses=responded;
+      const map=portal.api.weatherMapHtml([],environment);
+      const percentage=responded<invited*0.6?'50%':'70%';
+      assert.ok(map.includes(`${label}: ${responded} із ${invited} запрошених (${percentage}, ${level} рівень участі).`));
+      const group=source==='e'?'працівників':'керівників';
+      assert.equal(map.includes(`<summary>Що робити за низької участі ${group}</summary>`),level==='низький');
+    }
+  }
+  environment.survey.results.e.totalResponses=1600;
+  environment.survey.results.l.totalResponses=1200;
+  const combined=portal.api.weatherMapHtml([],environment);
+  assert.equal((combined.match(/class="profile-source-note profile-low-participation-note"/g)||[]).length,1);
+  assert.match(combined,/<summary>Що робити за низької участі працівників і керівників<\/summary>/);
+  assert.match(combined,/Проведіть окремі групи для працівників і для керівників/);
+  environment.survey.results.l.totalResponses=0;
+  assert.match(portal.api.weatherMapHtml([],environment),/Від запрошених керівників цього робочого середовища отримано 0 валідних анкет/);
 });
 
 test('the 55% item boundary stays separate from storm weather',()=>{
