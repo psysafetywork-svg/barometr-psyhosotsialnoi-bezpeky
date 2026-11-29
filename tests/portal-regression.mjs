@@ -813,7 +813,7 @@ test('P gap at module level: diffuse cloudy E and L remain visible even without 
   assert.equal(semantic.aspects.length,0);
   assert.equal(semantic.problemCodes.length,0);
   const summary=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation(),portal.api.actualResultModel());
-  assert.match(summary.signals.join(' '),/Ясність ролі й вимог.*працівників і керівників команд.*«Хмарно»/);
+  assert.match(summary.signals.join(' '),/Варто з’ясувати, чи робочі обов’язки чітко визначені і чи керівники команд розуміють межі своєї ролі/);
   assert.match(summary.steps.join(' '),/добровільні конфіденційні розмови/);
   assert.doesNotMatch(summary.signals.join(' '),/не виявлено умов роботи/);
   const recommended=semantic.sections.steps.map(x=>x.text);
@@ -823,7 +823,7 @@ test('P gap at module level: diffuse cloudy E and L remain visible even without 
   portal.api.render();
   for(const html of [portal.app.innerHTML,portal.api.buildReportHtml(environment)]){
     const summaryBlock=html.match(/<section class="profile-executive-summary">([\s\S]*?)<\/section>/)[1];
-    assert.match(summaryBlock,/Ясність ролі й вимог.*працівників і керівників команд.*«Хмарно»/);
+    assert.match(summaryBlock,/Варто з’ясувати, чи робочі обов’язки чітко визначені і чи керівники команд розуміють межі своєї ролі/);
     assert.match(html,/З працівниками з’ясувати, чи робочі обов’язки чітко визначені/);
   }
   assert.match(semantic.lead,/В опитуванні працівників оцінки різняться щодо того, чи робочі обов’язки чітко визначені.*70% сприятливих, 30% нейтральних.*Несприятливих відповідей немає/);
@@ -1353,7 +1353,7 @@ test('related findings across modules use one executive priority and distinct fi
   const summary=portal.api.profileSummaryModel(analysis);
   assert.equal(summary.signals.length,1);
   assert.match(summary.signals[0],/навантаження/i);
-  assert.match(summary.signals[0],/Організаційний чекап показав, що в компанії/);
+  assert.match(summary.signals[0],/Суттєва прогалина за організаційним чекапом/);
   assert.ok(analysis.actions.some(a=>a.basis_codes.includes('E09')&&a.basis_codes.includes('E26')));
   assert.ok(summary.steps.length>=2);
   assert.doesNotMatch(summary.steps.join(' '),/Переглянути планування і коригування навантаження/);
@@ -1364,8 +1364,8 @@ test('related findings across modules use one executive priority and distinct fi
 test('an unfavorable survey result and linked favorable checkup are described as a discrepancy',()=>{
   setSurveyIssueScenario('E26');
   const summary=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
-  assert.match(summary.signals[0],/^Відповіді працівників і дані організаційного чекапу компанії різняться\./);
-  assert.match(summary.signals[0],/звичний обсяг роботи не завжди вдається якісно виконати.*Водночас в організаційному чекапі/);
+  assert.match(summary.signals[0],/^Досвід працівників показує, що звичний обсяг роботи/);
+  assert.match(summary.signals[0],/звичний обсяг роботи не завжди вдається якісно виконати.*В організаційному чекапі/);
   assert.ok(summary.steps.some(step=>step.includes('як розподіляють завдання')));
 });
 
@@ -1374,8 +1374,8 @@ test('related survey results describe each group’s finding without implying a 
   portal.api.getState().r.periods[0].checkup.done=false;
   const summary=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
   assert.doesNotMatch(summary.signals[0],/різняться|розбіжність/);
-  assert.match(summary.signals[0],/працівників показують, що не всім зрозумілі їхні робочі обов’язки/);
-  assert.match(summary.signals[0],/керівників команд свідчать, що керівники розуміють межі своєї ролі/);
+  assert.match(summary.signals[0],/Досвід працівників показує, що не всім зрозумілі їхні робочі обов’язки/);
+  assert.doesNotMatch(summary.signals[0],/керівники розуміють межі своєї ролі/);
   assert.doesNotMatch(summary.signals[0],/чекап/);
 });
 
@@ -1444,7 +1444,7 @@ test('a measured adverse safety response is retained below the module threshold,
 test('a priority supported by concordant sources does not imply a discrepancy',()=>{
   setRuntimeScenario({eOverrides:{E26:1},pOverrides:{P31:'no'}});
   const summary=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
-  assert.match(summary.signals[0],/Відповіді працівників показують, що звичний обсяг роботи.*Організаційний чекап показав, що в компанії бракує.*реагувати на системне перевантаження/);
+  assert.match(summary.signals[0],/Досвід працівників показує, що звичний обсяг роботи.*Суттєва прогалина за організаційним чекапом.*У компанії бракує.*реагувати на системне перевантаження/);
   assert.doesNotMatch(summary.signals[0],/різняться/);
 });
 
@@ -1487,8 +1487,9 @@ for(let mid=1;mid<=7;mid++)test(`executive summary input matrix for module ${mid
     const analysis=portal.api.barometerSemanticInterpretation();
     const summary=portal.api.profileSummaryModel(analysis,portal.api.actualResultModel());
     const signals=summary.signals.join(' ');
+    assert.doesNotMatch([summary.overview,signals,...summary.steps].join(' '),/[0-9%]|статус «(?:Ясно|Хмарно|Буря|Туман)»/,context);
     if((eCase==='Хмарно'||lCase==='Хмарно')&&pCase==='Ясно'&&!analysis.modules[mid].problemCodes.length){
-      assert.match(signals,/дають статус «Хмарно»|сигнал про можливу неприйнятну поведінку/,context);
+      assert.match(signals,/Варто з’ясувати|є ознаки того, що|сигнал про можливу неприйнятну поведінку/,context);
     }
     assert.ok(summary.signals.length&&summary.steps.length,context);
     assert.equal(new Set(summary.steps).size,summary.steps.length,context);
@@ -1521,12 +1522,12 @@ test('a gap in one aspect remains visible alongside a supported priority',()=>{
   assert.match(summary.steps.join(' '),/Перевірити експорт анкет працівників/);
 });
 
-test('the executive overview reflects all modules and the favorable results of available sources',()=>{
+test('the executive summary names priorities without repeating the weather map',()=>{
   const {environment}=setRuntimeScenario({eOverrides:{E01:1,E26:1},pOverrides:{P31:'no'}});
   const block=html=>html.match(/<section class="profile-executive-summary">([\s\S]*?)<\/section>/)?.[1]||'';
   portal.api.render();
   for(const html of [portal.app.innerHTML,portal.api.buildReportHtml(environment)]){
-    assert.match(block(html),/За всіма трьома джерелами статус «Ясно» мають 5 із 7 модулів/);
+    assert.doesNotMatch(block(html).replace(/<[^>]+>/g,''),/[0-9%]|статус «Ясно»/);
     assert.match(block(html),/робочі обов’язки/);
     assert.match(block(html),/звичний обсяг роботи/);
   }
@@ -1534,7 +1535,7 @@ test('the executive overview reflects all modules and the favorable results of a
   setRuntimeScenario({lCount:0});
   portal.api.getState().r.periods[0].checkup.done=false;
   const partial=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
-  assert.equal(partial.overview,'За опитуванням працівників статус «Ясно» мають 7 із 7 модулів.');
+  assert.equal(partial.overview,'');
   assert.match(partial.signals.join(' '),/бракує анкет керівників команд/);
   assert.match(partial.signals.join(' '),/чекап ще не завершено/);
 });
@@ -1562,7 +1563,7 @@ test('the company checkup summary uses company scope even if an environment has 
   portal.api.render();
   for(const block of [extract(portal.app.innerHTML),report]){
     assert.match(block,/Висновок ґрунтується на організаційному чекапі компанії/);
-    assert.match(block,/За організаційним чекапом статус «Ясно» мають 6 із 7 модулів/);
+    assert.doesNotMatch(block.replace(/<[^>]+>/g,''),/[0-9%]|статус «Ясно»/);
     assert.match(block,/реагувати на системне перевантаження/);
     assert.doesNotMatch(block,/бракує анкет|цього робочого середовища|звичний обсяг роботи/);
   }
