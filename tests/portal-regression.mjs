@@ -518,13 +518,13 @@ test('E16 routes primarily to the new pay-equity thematic recommendation',()=>{
   setSurveyIssueScenario('E16');
   const links=Array.from(portal.api.FINE_ITEMS.E16.links,link=>({target:link.target,role:link.role}));
   assert.deepEqual(links,[
-    {target:'THEME:Перевірити обґрунтованість оплати для порівнюваних ролей',role:'primary'},
+    {target:'THEME:Перевірити обґрунтованість оплати за працю рівної цінності',role:'primary'},
     {target:'P19',role:'supporting'},
     {target:'P24',role:'conditional'},
   ]);
   const action=portal.api.selectedActions(4)[0];
   assert.equal(action.id,'M4-A1');
-  assert.equal(action.title,'Перевірити обґрунтованість оплати для порівнюваних ролей');
+  assert.equal(action.title,'Перевірити обґрунтованість оплати за працю рівної цінності');
   assert.deepEqual(Array.from(action.basis_codes),['E16']);
   for(const term of ["оплати і преміювання","порівнюваними ролями"])assert.ok(action.action.includes(term));
   assert.match(action.check,/Повторне опитування/);;
@@ -1310,7 +1310,7 @@ test('executive summary follows the results guide and precedes the detailed modu
   const {environment}=setSurveyIssueScenario('E26');
   portal.api.render();
   const report=portal.api.buildReportHtml(environment);
-  const texts=['Ключові висновки та рекомендації','Сильні сторони','Пріоритетні сигнали',
+  const texts=['Ключові висновки та рекомендації','Пріоритетні сигнали',
     'Рекомендовані першочергові дії','Детальні результати за модулями','matrix-1'];
   for(const [html,opening] of [[portal.app.innerHTML,'Як читати результати'],[report,'Карта організаційної погоди']]){
     let offset=html.lastIndexOf(opening);
@@ -1323,7 +1323,7 @@ test('executive summary follows the results guide and precedes the detailed modu
   }
   const block=html=>html.match(/<section class="profile-executive-summary">([\s\S]*?)<\/section>/)[1];
   assert.equal(block(portal.app.innerHTML).replaceAll('h4','h3').replace(/^<h3>(.*?)<\/h3>/,'<h2>$1</h2>'),block(report));
-  assert.doesNotMatch(block(report),/На що звернути увагу/);
+  assert.doesNotMatch(block(report),/На що звернути увагу|Сильні сторони/);
 });
 
 test('related findings across modules use one executive priority and distinct first actions',()=>{
@@ -1332,9 +1332,10 @@ test('related findings across modules use one executive priority and distinct fi
   const summary=portal.api.profileSummaryModel(analysis);
   assert.equal(summary.signals.length,1);
   assert.match(summary.signals[0],/навантаження/i);
-  assert.match(summary.signals[0],/За чекапом компанії/);
+  assert.match(summary.signals[0],/Чекап показав, що в компанії/);
   assert.ok(analysis.actions.some(a=>a.basis_codes.includes('E09')&&a.basis_codes.includes('E26')));
   assert.ok(summary.steps.length>=2);
+  assert.doesNotMatch(summary.steps.join(' '),/Переглянути планування і коригування навантаження/);
   const detailSteps=new Set(analysis.actions.flatMap(a=>a.steps));
   assert.ok(summary.steps.every(step=>!detailSteps.has(step)));
 });
@@ -1342,8 +1343,27 @@ test('related findings across modules use one executive priority and distinct fi
 test('an unfavorable survey result and linked favorable checkup are described as a discrepancy',()=>{
   setSurveyIssueScenario('E26');
   const summary=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
-  assert.match(summary.signals[0],/Несприятливі відповіді працівників.*Водночас у чекапі/);
-  assert.ok(summary.steps.some(step=>step.startsWith('Перевірити в цьому робочому середовищі')));
+  assert.match(summary.signals[0],/^Відповіді працівників і дані чекапу компанії різняться\./);
+  assert.match(summary.signals[0],/звичний обсяг роботи не завжди вдається якісно виконати.*Водночас у чекапі/);
+  assert.ok(summary.steps.some(step=>step.includes('як розподіляють завдання')));
+});
+
+test('related survey results describe each group’s finding without implying a contradiction',()=>{
+  setRuntimeScenario({eOverrides:{E01:1}});
+  portal.api.getState().r.periods[0].checkup.done=false;
+  const summary=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
+  assert.doesNotMatch(summary.signals[0],/різняться|розбіжність/);
+  assert.match(summary.signals[0],/працівників показують, що не всім зрозумілі їхні робочі обов’язки/);
+  assert.match(summary.signals[0],/керівників команд свідчать, що керівники розуміють межі своєї ролі/);
+  assert.doesNotMatch(summary.signals[0],/чекап/);
+});
+
+test('the executive summary includes up to three distinct noncritical priorities when evidenced',()=>{
+  setRuntimeScenario({eOverrides:{E01:1,E16:1,E26:1}});
+  const summary=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
+  assert.equal(summary.signals.length,3);
+  const signals=summary.signals.join(' ');
+  for(const subject of [/робочі обов’язки/,/оплата відповідає/,/звичний обсяг роботи/])assert.match(signals,subject);
 });
 
 test('a critical missing practice is prioritized in a checkup-only summary',()=>{
@@ -1352,16 +1372,114 @@ test('a critical missing practice is prioritized in a checkup-only summary',()=>
   const summary=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
   assert.match(summary.signals[0],/навантаження/i);
   assert.ok(summary.signals.every(signal=>!/відповіді працівників|відповіді керівників/.test(signal)));
-  assert.match(summary.strengths[0],/^За чекапом компанії/);
+  assert.ok(summary.steps.length>0);
 });
 
 test('an all-clear summary and insufficient-data summary remain distinct',()=>{
   setRuntimeScenario({});
   const clear=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
-  assert.ok(clear.hasValidResult&&clear.strengths.length&&!clear.signals.length&&!clear.steps.length);
+  assert.match(clear.signals[0],/першочергового втручання/);
+  assert.match(clear.steps[0],/Підтримувати чинні практики/);
   const noEvidence=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation({
     E:{eligible:false},L:{eligible:false},P:{done:true,answers:Object.fromEntries(portal.api.P_LIST.map(item=>[item.code,'insufficient']))}
   }));
-  assert.equal(noEvidence.hasValidResult,false);
-  assert.equal(noEvidence.signals.length,0);
+  assert.equal(noEvidence.signals.length,3);
+  assert.match(noEvidence.signals.join(' '),/бракує підтверджень/);
+  assert.equal(noEvidence.steps.length,3);
+});
+
+test('the safety signal and all critical practice gaps survive the executive summary limit',()=>{
+  const {environment}=setRuntimeScenario({
+    eOverrides:{E31:1},pOverrides:{P04:'no',P21:'no',P31:'no'}
+  });
+  const summary=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
+  assert.equal(summary.signals.length,4);
+  assert.match(summary.signals[0],/сигнал про можливу неприйнятну поведінку/);
+  for(const topic of [/суперечливих.*вимог/,/адаптацію умов роботи/,/системне перевантаження/]){
+    assert.match(summary.signals.slice(1).join(' '),topic);
+  }
+  assert.match(summary.steps[0],/Якщо є безпосередня загроза, негайно подбати про захист/);
+  portal.api.render();
+  for(const html of [portal.app.innerHTML,portal.api.buildReportHtml(environment)]){
+    const block=html.match(/<section class="profile-executive-summary">([\s\S]*?)<\/section>/)[1];
+    assert.match(block,/сигнал про можливу неприйнятну поведінку/);
+    assert.match(block,/Якщо є безпосередня загроза, негайно подбати про захист/);
+  }
+});
+
+test('a measured adverse safety response is retained below the module threshold, with sufficient data',()=>{
+  for(const count of [19,20]){
+    const {environment}=setRuntimeScenario({eCount:count,eOverrides:{E26:1,E16:1}});
+    const rows=surveyRows('E',count,{overrides:{E26:1,E16:1}});
+    rows[0].answers={...rows[0].answers,E31:1};
+    environment.survey.results.e=portal.api.aggregateSource(rows,'E');
+    const summary=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
+    assert.equal(summary.signals.some(signal=>signal.includes('можливу неприйнятну поведінку')),count===20);
+    assert.equal(summary.steps.some(step=>step.includes('безпосередня загроза')),count===20);
+  }
+});
+
+test('a priority supported by concordant sources does not imply a discrepancy',()=>{
+  setRuntimeScenario({eOverrides:{E26:1},pOverrides:{P31:'no'}});
+  const summary=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
+  assert.match(summary.signals[0],/Відповіді працівників показують, що звичний обсяг роботи.*Чекап показав, що в компанії бракує.*реагувати на системне перевантаження/);
+  assert.doesNotMatch(summary.signals[0],/різняться/);
+});
+
+// Build status combinations from synthetic answers and the portal's own aggregation rules.
+const summarySurveyCases=['Ясно','Хмарно','Буря','Туман','absent','small'];
+const summaryPracticeCases=[['Ясно',[]],['Хмарно',['partial']],['Буря',['no','no']],
+  ['Туман',['insufficient','insufficient','insufficient']],['unfinished',[]]];
+
+function summarySurveyCase(mid,source,scenario){
+  const minimum=source==='E'?20:10;
+  const count=scenario==='absent'?0:scenario==='small'?minimum-1:minimum;
+  const codes=portal.api.SURVEY_ITEMS.filter(item=>item.module===mid&&item.source===source).map(item=>item.code);
+  const base=surveyRows(source,1,{})[0].answers;
+  const rows=Array.from({length:count},(_,index)=>{
+    let answer=5;
+    if(scenario==='Туман')answer='NA';
+    if(scenario==='Буря')answer=1;
+    if(scenario==='Хмарно'&&index>=Math.floor(count*.65))answer=index>=Math.floor(count*.85)?1:3;
+    return {answers:{...base,...Object.fromEntries(codes.map(code=>[code,answer]))}};
+  });
+  const result=portal.api.aggregateSource(rows,source);
+  assert.equal(result.modules[mid].status,summarySurveyCases.slice(0,4).includes(scenario)?scenario:null);
+  return [scenario,result];
+}
+
+for(let mid=1;mid<=7;mid++)test(`executive summary input matrix for module ${mid}`,()=>{
+  const employees=summarySurveyCases.map(scenario=>summarySurveyCase(mid,'E',scenario));
+  const managers=summarySurveyCases.map(scenario=>summarySurveyCase(mid,'L',scenario));
+  for(const [eCase,e] of employees)for(const [lCase,l] of managers)for(const [pCase,values] of summaryPracticeCases){
+    const context=[eCase,lCase,pCase].join(' / ');
+    const {environment}=setRuntimeScenario();
+    environment.survey={ok:!!(e.totalResponses||l.totalResponses),e:e.totalResponses,l:l.totalResponses,results:{e,l}};
+    const cp=portal.api.getState().r.periods[0].checkup;
+    portal.api.P_LIST.filter(item=>item.module===mid).slice(0,values.length).forEach((item,i)=>{
+      cp.answers[item.code]=values[i];
+    });
+    cp.done=pCase!=='unfinished';
+    cp.results=portal.api.calculatePResults(cp);
+    if(cp.done)assert.equal(cp.results.modules[mid].status,pCase,context);
+    const summary=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
+    const signals=summary.signals.join(' ');
+    assert.ok(summary.signals.length&&summary.steps.length,context);
+    assert.equal(new Set(summary.steps).size,summary.steps.length,context);
+    assert.doesNotMatch(signals,/\b[ELP]\d{2}\b|undefined|Можлива розбіжність/,context);
+    if(!e.eligible)assert.doesNotMatch(signals,/відповід[іях]+ працівників/,context);
+    if(!l.eligible)assert.doesNotMatch(signals,/відповід[іях]+ керівників/,context);
+    if(!cp.done)assert.match(signals,/чекап ще не завершено/,context);
+  }
+});
+
+test('a gap in one aspect remains visible alongside a supported priority',()=>{
+  const {environment}=setRuntimeScenario({eOverrides:{E26:1}});
+  const rows=surveyRows('E',20,{overrides:{E26:1}});
+  for(const row of rows)row.answers.E01='NA';
+  environment.survey.results.e=portal.api.aggregateSource(rows,'E');
+  const summary=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
+  assert.match(summary.signals.join(' '),/звичний обсяг роботи/);
+  assert.match(summary.signals.join(' '),/бракує застосовних відповідей.*ясність обов’язків/);
+  assert.match(summary.steps.join(' '),/Перевірити експорт анкет працівників/);
 });
