@@ -773,7 +773,7 @@ test('semantic v2 E-only problem is aspect-specific',()=>{const a=portal.api.bar
 test('semantic v2 alignment names concrete evidence from each available source',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E09:'S'},l:{L06:'S'},p:{P31:'G'}}));assert.ok(a.modules[2].problemCodes.includes('E09'));assert.ok(a.modules[2].problemCodes.includes('L06'));assert.ok(a.modules[6].problemCodes.includes('P31'));assert.match(a.modules[2].lead,/навантаження|ресурс/);assert.match(a.modules[6].lead,/навантаження/);assert.doesNotMatch(a.modules[2].lead,/пов’язаний сигнал у цьому аспекті/i);});
 test('semantic v2 visible interpretation avoids banned technical wording',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P08:'G',P16:'G',P33:'G',P34:'G'},l:{L17:'S'}}));const visible=Object.values(a.modules).map(m=>[m.lead,...m.sections.attention,...m.sections.steps.map(x=>x.text)].join(' ')).join(' ');assert.ok(visible.length>100);assert.doesNotMatch(visible,/блокер|ескалац|маршрутизац|управлінська спроможність/i);assert.match(visible,/передає питання за межами своїх повноважень/i);assert.match(visible,/психологічн|професійн.*допомог/i);});
 test('semantic v2 L-only problem is retained',()=>{const m=portal.api.barometerSemanticInterpretation(semanticFixture({l:{L01:'S'}})).modules[1];assert.deepEqual(Array.from(m.problemCodes),['L01']);assert.match(m.lead,/Несприятливі відповіді керівників команд показують, що не всім керівникам зрозуміло, які рішення/);assert.ok(m.actions.some(x=>x.basis_codes.includes('L01')));});
-test('semantic v2 P-only gap is preventive',()=>{const m=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P01:'G'}})).modules[1];assert.deepEqual(Array.from(m.problemCodes),['P01']);assert.match(m.lead,/За організаційним чекапом не реалізовано/);assert.doesNotMatch(m.lead,/Несприятливі відповіді/);assert.ok(m.actions.some(x=>x.basis_codes.includes('P01')));});
+test('semantic v2 P-only gap is preventive',()=>{const m=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P01:'G'}})).modules[1];assert.deepEqual(Array.from(m.problemCodes),['P01']);assert.match(m.lead,/За організаційним чекапом у компанії бракує дієвих заходів, щоб чітко визначати обов’язки/);assert.doesNotMatch(m.lead,/Несприятливі відповіді/);assert.ok(m.actions.some(x=>x.basis_codes.includes('P01')));});
 test('semantic v2 E problem plus favorable P describes discrepancy',()=>{const m=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E01:'S'},p:{P01:'N',P06:'N'}})).modules[1];assert.match(m.lead,/Можливий розрив між оцінкою практики на рівні компанії та її застосуванням у конкретному середовищі/);assert.ok(m.actions.some(x=>x.basis_codes.includes('E01')));});
 test('P gap A: problematic E remains actionable with favorable L and corporate P',()=>{setRuntimeScenario({eOverrides:{E01:1}});const row=portal.api.actualResultModel()[0],m=portal.api.barometerSemanticInterpretation().modules[1];assert.deepEqual([row.e,row.l,row.p],["Хмарно","Ясно","Ясно"]);assert.match(m.lead,/Можливий розрив/);for(const c of ["E01"]){assert.ok(m.problemCodes.includes(c));assert.ok(m.actions.some(x=>x.basis_codes.includes(c)));assert.ok(m.sections.steps.some(x=>x.codes.includes(c)));}assert.doesNotMatch(m.lead,/практика існує лише формально|доведено, що практика|спільну причину встановлено/);});
 test('P gap B: problematic L is retained and manager access is checked despite favorable E and P',()=>{setRuntimeScenario({lOverrides:{L01:1}});const row=portal.api.actualResultModel()[0],m=portal.api.barometerSemanticInterpretation().modules[1];assert.deepEqual([row.e,row.l,row.p],["Ясно","Буря","Ясно"]);assert.match(m.lead,/Можливий розрив/);for(const c of ["L01"]){assert.ok(m.problemCodes.includes(c));assert.ok(m.actions.some(x=>x.basis_codes.includes(c)));assert.ok(m.sections.steps.some(x=>x.codes.includes(c)));}assert.doesNotMatch(m.lead,/практика існує лише формально|доведено, що практика|спільну причину встановлено/);});
@@ -826,7 +826,12 @@ test('P gap at module level: diffuse cloudy E and L remain visible even without 
     assert.match(summaryBlock,/Ясність ролі й вимог.*працівників і керівників команд.*«Хмарно»/);
     assert.match(html,/З працівниками з’ясувати, чи робочі обов’язки чітко визначені/);
   }
-  assert.ok(semantic.sections.attention.length>0);
+  assert.match(semantic.lead,/В опитуванні працівників оцінки різняться щодо того, чи робочі обов’язки чітко визначені.*70% сприятливих, 30% нейтральних.*Несприятливих відповідей немає/);
+  assert.match(semantic.sections.attention.join(' '),/в яких робочих ситуаціях працівники.*робочі обов’язки чітко визначені/);
+  const checks=semantic.sections.checks.map(item=>item.text).join(' ');
+  assert.match(checks,/ясність обов’язків.*хто за це відповідає і до якого строку/);
+  assert.match(checks,/повторити анонімне опитування працівників.*ясність обов’язків.*чи зросла частка сприятливих відповідей/);
+  assert.doesNotMatch(checks,/змішан|узагальнено, що стоїть/);
   assert.ok(semantic.sections.steps.length>0);
   assert.doesNotMatch(semantic.lead,/якість даних обмежує висновок/);
   const cloudyE=environment.survey.results.e,cloudyL=environment.survey.results.l;
@@ -1488,6 +1493,17 @@ for(let mid=1;mid<=7;mid++)test(`executive summary input matrix for module ${mid
     assert.ok(summary.signals.length&&summary.steps.length,context);
     assert.equal(new Set(summary.steps).size,summary.steps.length,context);
     assert.doesNotMatch(signals,/\b[ELP]\d{2}\b|undefined|Можлива розбіжність/,context);
+    const {alignment,attention,steps,checks}=analysis.modules[mid].sections;
+    const visible=[signals,...summary.steps,...alignment,...attention,...steps.map(x=>x.text),...checks.map(x=>x.text)].join(' ');
+    assert.doesNotMatch(visible,/змішан(?:і|ими) (?:дані|оцінки|відповіді|відповідями)|за результатами уточнення узагальнено/i,context);
+    for(const [source,scenario] of [['E',eCase],['L',lCase]]){
+      if(scenario!=='Хмарно')continue;
+      const item=portal.api.SURVEY_ITEMS.find(x=>x.module===mid&&x.source===source&&
+        analysis.input.branches[x.code]==='mixed'&&(x.code!=='E31'||!analysis.input.E.metrics.E31.unfavorable));
+      if(!item)continue;
+      assert.ok(alignment.some(line=>line.includes('Серед відповідей на це твердження')),context);
+      assert.ok(checks.some(check=>check.codes.includes(item.code)&&check.text.includes('частка сприятливих відповідей')),context);
+    }
     if(!e.eligible)assert.doesNotMatch(signals,/відповід[іях]+ працівників/,context);
     if(!l.eligible)assert.doesNotMatch(signals,/відповід[іях]+ керівників/,context);
     if(!cp.done)assert.match(signals,/чекап ще не завершено/,context);
