@@ -3115,17 +3115,6 @@ function profileV45ClarificationQuestions(codes,opening='З’ясувати'){
  }
  return sentences.join(' ');
 }
-function profileV45VariedEvidence(input,code){
- const source=code[0],audience=source==='E'?'працівників':'керівників команд';
- const {favorable,unfavorable}=input[source].metrics[code];
- const neutral=Math.max(0,100-favorable-unfavorable);
- const percentages=[fmtPct(favorable)+' сприятливих'];
- if(compareSurveyPercent(neutral,0)>0)percentages.push(fmtPct(neutral)+' нейтральних');
- if(compareSurveyPercent(unfavorable,0)>0)percentages.push(fmtPct(unfavorable)+' несприятливих');
- return 'В опитуванні '+audience+' оцінки різняться щодо того, чи '+PROFILE_SUMMARY_SURVEY[code][0]+
-  '. Серед відповідей на це твердження '+percentages.join(', ')+(compareSurveyPercent(unfavorable,0)>0?'.':'. Несприятливих відповідей немає.');
-
-}
 function profileV45ClarificationUnits(input,routes,onlyModule=null){
  const out=[],trustConcern=['E11','E15','E30','E31'].some(c=>profileV45NeedsClarification(input,c));
  for(let mid=1;mid<=7;mid++)for(const source of ['E','L']){
@@ -3167,7 +3156,7 @@ function profileV45ClarificationUnits(input,routes,onlyModule=null){
   employee.codes=[...employee.codes,...manager.codes];employee.id=employee.id.replace(':E:',':EL:');out.splice(out.indexOf(manager),1);
  }
  for(const u of out){
-  if(u.codes.some(c=>input.branches[c]==='partial'))u.steps[0]+=' Попросити тих, хто погодився лише частково, навести приклади, коли відповідна умова роботи виконується та коли виникають труднощі.';
+  if(u.codes.some(c=>input.branches[c]==='partial'))u.steps[0]+=' Для часткового погодження з’ясувати, що заважає однозначно підтвердити твердження; не робити висновку про конкретне порушення.';
  }
  return out;
 }
@@ -3528,19 +3517,24 @@ function profileV45Module(input,mid,units,actions,p12Scenario){
  const align=[],attention=[],notes=[],explained=new Set();
  const checkupOnly=!input.E.eligible&&!input.L.eligible;
  const addAlign=t=>{if(t)align.push(profileV45Text(t))};
- // Describe the distribution within each group using the measured item.
- const varied=survey.filter(item=>input.branches[item.code]==='mixed'&&
-  (item.code!=='E31'||!profileV45NeedsClarification(input,item.code)));
- for(const {code} of varied)addAlign(profileV45VariedEvidence(input,code));
- for(const source of ['E','L']){
-  const item=varied.find(item=>item.source===source);
-  if(!item)continue;
-  const audience=source==='E'?'працівники':'керівники команд';
-  attention.push('Звернути увагу, в яких робочих ситуаціях '+audience+' можуть підтвердити, що '+
-   PROFILE_SUMMARY_SURVEY[item.code][0]+', і коли їм важко це підтвердити.');
- }
- if(varied.length&&input.P.done&&practices.every(p=>input.P.answers[p.code]==='full')){
-  addAlign('За організаційним чекапом компанія впровадила всі практики модуля. Відповіді опитування допомагають визначити, у яких робочих ситуаціях варто перевірити їх застосування.');
+ // Adequate mixed answers need interpretation and clarification even when no
+ // item meets the existing problem threshold. They do not become problem codes
+ // or corrective Plan actions merely because the module is cloudy.
+ const mixed=survey.filter(x=>input.branches[x.code]==='mixed'&&(x.code!=='E31'||!profileV45NeedsClarification(input,x.code)));
+ if(mixed.length){
+  const sources=['E','L'].filter(source=>mixed.some(x=>x.source===source));
+  const audience=sources.length===2?'працівників і керівників команд':sources[0]==='E'?'працівників':'керівників команд';
+  const topics=sources.map(source=>mixed.filter(item=>item.source===source).sort((first,second)=>
+   input[source].metrics[second.code].unfavorable-input[source].metrics[first.code].unfavorable)[0].code);
+  const conditions=topics.map(code=>PROFILE_SUMMARY_SURVEY[code][0]).join(' і чи ');
+  const adverse=topics.some(code=>input[code[0]].metrics[code].unfavorable>0);
+  const finding=adverse?'Оцінки '+audience+' різняться щодо того, чи ':
+   'Частина '+audience+' лише частково погоджується з тим, що ';
+  addAlign(finding+(adverse?conditions:conditions.replace(' і чи ',' і що '))+'.');
+  if(input.P.done&&practices.every(p=>input.P.answers[p.code]==='full')){
+   addAlign('За організаційним чекапом компанія впровадила всі практики модуля. Варто перевірити, як вони працюють у цьому середовищі.');
+  }
+  attention.push('Звернути увагу на робочі ситуації, у яких досвід учасників різниться. Рішення про зміни ухвалювати після уточнення причин та умов, у яких виникають труднощі.');
  }
  if(mid===2&&p12Scenario){for(const t of profileV45Copy(p12Scenario,'Висновок'))addAlign(t);for(const c of p12Scenario==='P12-S1'?['E07','L04','P12']:p12Scenario==='P12-S2'?['E09','L06','P12']:p12Scenario==='P12-S3'?['E07','L04','P12']:['P12'])explained.add(c)}
  if(mid===2&&input.branches.L05==='favorable'&&input.branches.E08==='negative'){addAlign(profileV45Copy('G-ALIGN','Фрагмент L05 та E08')[0]);explained.add('E08');explained.add('L05')}
@@ -3580,20 +3574,17 @@ function profileV45Module(input,mid,units,actions,p12Scenario){
     }
    }
   }
-  const practiceFinding={
-   full:'За організаційним чекапом компанія впровадила заходи, щоб ',
-   partial:'За організаційним чекапом компанія лише частково впровадила заходи, щоб ',
-   no:'За організаційним чекапом у компанії бракує дієвих заходів, щоб '
-  };
-  for(const {code} of practices){
-   if(!input.P.done||explained.has(code))continue;
-   const state=input.P.answers[code];
-   if(!state||state==='insufficient'){
-    const introduction=state==='insufficient'?'В організаційному чекапі недостатньо підтверджених даних про те, чи ':
-     'В організаційному чекапі немає відповіді, чи ';
-    addAlign(introduction+profileCheckupConfirmation(code).question+'.');
-   }else if(state!=='full'||(PROFILE_V45_LINKS[code]||[]).some(c=>profileV45Problem(input,c))){
-    addAlign(practiceFinding[state]+PROFILE_SUMMARY_PRACTICE[code]+'.');
+  const pfields={full:'Повністю реалізовано',partial:'Частково або нерівномірно',no:'Не реалізовано або не працює',insufficient:'Недостатньо підтверджень',missing:'Немає відповіді'};
+  for(const state of input.P.done?['no','partial','insufficient','missing','full']:[]){
+   const codes=practices.filter(p=>!explained.has(p.code)&&(input.P.answers[p.code]||'missing')===state&&(state!=='full'||(PROFILE_V45_LINKS[p.code]||[]).some(c=>profileV45Problem(input,c)))).map(x=>x.code);
+   if(state==='insufficient'||state==='missing'){
+    for(const code of codes){
+     const introduction=state==='insufficient'?'В організаційному чекапі недостатньо підтверджених даних про те, чи ':
+      'В організаційному чекапі немає відповіді, чи ';
+     addAlign(introduction+profileCheckupConfirmation(code).question+'.');
+    }
+   }else if(codes.length){
+    addAlign(profileV45Copy('G-PSTATE',pfields[state])[0].replace('{назва практики}',codes.map(profileV45InlineLabel).join('; ')));
    }
   }
   const conflicts=practices.filter(p=>input.P.done&&input.P.answers[p.code]==='full'&&(PROFILE_V45_LINKS[p.code]||[]).some(c=>profileV45Problem(input,c)));
@@ -3626,18 +3617,10 @@ function profileV45Module(input,mid,units,actions,p12Scenario){
  // These approved attention clauses ask the same questions already preserved in the action steps.
  const attentionUnits=ownUnits.filter(u=>!(u.id==='E06'&&input.branches.E06==='negative')&&u.id!=='P12-S2:focus');
  const sections={alignment:barometerUnique(align),attention:barometerUnique([...attention,...profileV45Entries(attentionUnits,'attention').map(x=>x.text)]),steps:profileV45Entries(displayUnits,'steps'),checks:profileV45Entries(ownUnits,'checks',input)};
- for(const source of ['E','L']){
-  const codes=varied.filter(item=>item.source===source).map(item=>item.code);
-  if(!codes.length)continue;
-  const topics=codes.map(code=>'«'+profileV45InlineLabel(code)+'»').join(', ');
-  const audience=source==='E'?'працівників':'керівників команд';
-  const entry=(text,kind)=>({text,codes,units:['survey-clarification'],route:null,kind});
-  sections.checks.push(entry(
-   'За темами '+topics+' зафіксувати, у яких робочих ситуаціях '+(source==='E'?'працівники':'керівники команд')+
-   ' описують труднощі. Для кожної підтвердженої перешкоди визначити, що змінити в організації роботи, хто за це відповідає і до якого строку.','completion'));
-  sections.checks.push(entry(
-   'Після впровадження змін повторити анонімне опитування '+audience+' за тими самими твердженнями про '+topics+
-   '. За достатніх і порівнюваних даних перевірити, чи зросла частка сприятливих відповідей і чи не збільшилася частка несприятливих.','repeat'));
+ if(mixed.length){
+  const entry=text=>({text,codes:mixed.map(x=>x.code),units:['mixed-clarification'],route:null,kind:'completion'});
+  sections.checks.push(entry('Зафіксувати, у яких робочих ситуаціях працівники або керівники описали труднощі. Для кожної підтвердженої перешкоди визначити, що змінити, хто за це відповідає та до якого строку.'));
+  sections.checks.push(entry('Після впровадження змін перевірити їх виконання. У повторному анонімному опитуванні за тими самими твердженнями перевірити, чи зросла частка сприятливих відповідей і чи не збільшилася частка несприятливих.'));
  }
  if(checkupOnly&&practicesFull){sections.attention=['Перевіряти стійкість наявних практик під час змін у роботі.'];sections.checks=[{text:'У повторному організаційному чекапі підтверджено реалізацію практик. На робочих прикладах перевірено їх фактичне застосування.',codes:practices.map(p=>p.code),units:['practice-maintenance'],route:null,kind:'completion'}]}
  if(allFavorable){sections.attention=['Перевіряти стійкість наявних практик під час змін у роботі.'];sections.checks=[{text:profileV45Copy('G-REPEAT','Критерій В')[0],codes:survey.filter(x=>input.branches[x.code]==='favorable').map(x=>x.code),units:['G-REPEAT'],route:null}]}
