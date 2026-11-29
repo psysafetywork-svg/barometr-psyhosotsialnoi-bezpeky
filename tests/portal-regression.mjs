@@ -845,7 +845,7 @@ test('semantic v2 insufficient E sample is excluded, not fog',()=>{const a=porta
 test('semantic v2 insufficient L sample is excluded, not fog',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({lEligible:false,e:{E01:'S'}}));assert.match(a.modules[1].dataNotes.join(' '),/Керівники: отримано 9 валідних анкет/)});
 test('semantic v2 source not measured is not favorable',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E05:'S'}})),m=a.modules[1];assert.ok(m.problemCodes.includes('E05'));const actions=m.actions.filter(x=>x.basis_codes.includes('E05'));assert.ok(actions.length>0);assert.ok(actions.every(x=>x.basis_codes.every(c=>!c.startsWith('L'))));});
 test('semantic v2 E20 alone does not trigger M4-A3',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E20:'S'}}));assert.ok(a.modules[4].problemCodes.includes('E20'));assert.ok(a.modules[4].sections.steps.some(x=>x.codes.includes('E20')));assert.ok(!a.actions.some(x=>x.id==='M4-A3'));});
-test('semantic v2 E31 alone requests pulse study and no routed action',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E31:'S'}})),m=a.modules[7];assert.ok(m.problemCodes.includes('E31'));assert.match(m.sections.steps.map(x=>x.text).join(' '),/анонімному пульс-опитуванні/);assert.match(m.sections.steps.map(x=>x.text).join(' '),/негайний захист/);assert.ok(!a.actions.some(x=>['M3-A3','M4-A3','M7-A3'].includes(x.id)));});
+test('semantic v2 E31 alone requests pulse study and no routed action',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E31:'S'}})),m=a.modules[7];assert.ok(m.problemCodes.includes('E31'));assert.match(m.sections.steps.map(x=>x.text).join(' '),/анонімно уточнити/);assert.match(m.sections.steps.map(x=>x.text).join(' '),/конфіденційний канал/);assert.ok(!a.actions.some(x=>['M3-A3','M4-A3','M7-A3'].includes(x.id)));});
 test('semantic v2 L16 alone produces narrow manager action',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({l:{L16:'S'}})),x=a.actions.find(x=>x.id==='M6-A1');assert.ok(x);assert.deepEqual(Array.from(x.basis_codes),['L16']);assert.match(x.title,/можливість реагувати/);assert.ok(x.steps.length>=3);assert.ok(x.steps.every(s=>!s.includes('оплати і преміювання')));});
 test('semantic v2 L21 alone produces narrow change-risk action',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({l:{L21:'S'}})),x=a.actions.find(x=>x.id==='M7-A2');assert.ok(x);assert.deepEqual(Array.from(x.basis_codes),['L21']);assert.match(x.title,/Залучати керівників/);assert.ok(x.steps.length>=3);assert.ok(x.steps.every(s=>!s.includes('оплати і преміювання')));});
 test('semantic v2 P40 requires confirmed applicability',()=>{const no=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P40:'G'},p40Applicable:false}));const clarify=no.actions.find(x=>x.id==='M7-A3');assert.ok(clarify);assert.match(clarify.title,/Уточнити ризик/);assert.equal(clarify.steps.length,1);assert.ok(no.modules[7].sections.steps.some(x=>x.units.includes('P40-CHECK')));const excluded=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P40:'G'},p40Known:true,p40Applicable:false}));assert.ok(!excluded.actions.some(x=>x.id==='M7-A3'));const yes=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P40:'G'},p40Applicable:true})),x=yes.actions.find(x=>x.id==='M7-A3');assert.ok(x);assert.match(x.title,/третіх осіб/);assert.deepEqual(Array.from(x.basis_codes),['P40']);});
@@ -895,7 +895,7 @@ test('semantic v2 E31 and confirmed P40 stay separate',()=>{const a=portal.api.b
 test('semantic v2 action cards use bullets and omit legacy sections',()=>{setRuntimeScenario({eOverrides:{E17:1}});const markup=portal.api.barometerSemanticModuleMarkup(portal.api.actualResultModel()[3]);for(const title of ['Як узгоджуються джерела','На що звернути увагу','Рекомендовані організаційні дії','Як перевірити результат'])assert.ok(markup.includes(title));assert.match(markup,/<ul/);assert.doesNotMatch(markup,/Чому це рекомендовано|Що уточнити/);});
 test('v45 four sections retain all evidence for 1, 2 and 5 active issues',()=>{for(const [opts,module,codes] of [[{e:{E01:'S'}},1,['E01']],[{e:{E01:'S',E02:'S'}},1,['E01','E02']],[{e:{E16:'S',E18:'S',E20:'S'},l:{L10:'S',L11:'S'}},4,['E16','E18','E20','L10','L11']]]){const m=portal.api.barometerSemanticInterpretation(semanticFixture(opts)).modules[module];assert.deepEqual(Array.from(m.problemCodes).sort(),codes);for(const key of ['alignment','attention','steps','checks'])assert.ok(m.sections[key].length>0);for(const c of codes)assert.ok(m.sections.steps.some(x=>x.codes.includes(c)));}});
 test('v45 visible interpretation contains substantive user text without technical identifiers',()=>{const fixtures=[semanticFixture({e:{E01:'S'}}),semanticFixture({l:{L01:'S'}}),semanticFixture({p:{P01:'G'}}),semanticFixture({e:{E09:'S'},l:{L06:'S'},p:{P31:'G'}}),semanticFixture({e:{E31:'S'}}),semanticFixture({e:{E20:'S'}})];for(const f of fixtures){const visible=Object.values(portal.api.barometerSemanticInterpretation(f).modules).map(m=>[m.lead,...m.sections.attention,...m.sections.steps.map(x=>x.text)].join(' ')).join(' ');assert.ok(visible.length>100);assert.doesNotMatch(visible,/\b(DIRECT|SUPPORT|ROUTE|NOT_MEASURED|AVAILABLE|semantic layer|active code|trigger|source combination)\b/i);}});
-test('semantic v2 dynamic signal wording is grammatically integrated',()=>{const mixed=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E01:'S'},l:{L01:'N'},p:{P01:'N',P06:'N'}})).modules[1];assert.match(mixed.lead,/Несприятливі відповіді працівників показують, що не всім зрозумілі їхні робочі обов’язки/);assert.match(mixed.lead,/За сприятливими відповідями керівників команд видно/);const fog=portal.api.barometerSemanticInterpretation(semanticFixture({l:{L21:'S'},p:{P37:'T'}})).modules[7];const text=[fog.lead,...fog.dataNotes,...fog.sections.steps.map(x=>x.text)].join(' ');assert.match(text,/недостатньо підтверджених даних/i);assert.match(text,/управління психосоціальними ризиками/i);assert.doesNotMatch(text,/оцінити інтеграція/i);});
+test('semantic v2 dynamic signal wording is grammatically integrated',()=>{const mixed=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E01:'S'},l:{L01:'N'},p:{P01:'N',P06:'N'}})).modules[1];assert.match(mixed.lead,/Несприятливі відповіді працівників показують, що не всім зрозумілі їхні робочі обов’язки/);assert.match(mixed.lead,/За сприятливими відповідями керівників команд видно/);const fog=portal.api.barometerSemanticInterpretation(semanticFixture({l:{L21:'S'},p:{P37:'T'}})).modules[7];const text=[fog.lead,...fog.dataNotes,...fog.sections.steps.map(x=>x.text)].join(' ');assert.match(text,/недостатньо підтверджених даних/i);assert.match(text,/управляти психосоціальними ризиками/i);assert.doesNotMatch(text,/оцінити інтеграція/i);});
 test('public example uses four approved sections for clear, fog and adverse combinations',()=>{
   for(const values of [['Ясно','Ясно','Ясно'],['Туман','Туман','Туман'],['Туман','Ясно','Ясно'],['Буря','Хмарно','Ясно']]){
     const result=renderPublicExample(...values);assert.equal((result.statuses.match(/status-chip/g)||[]).length,3);
@@ -1348,7 +1348,7 @@ test('related findings across modules use one executive priority and distinct fi
   const summary=portal.api.profileSummaryModel(analysis);
   assert.equal(summary.signals.length,1);
   assert.match(summary.signals[0],/навантаження/i);
-  assert.match(summary.signals[0],/Чекап показав, що в компанії/);
+  assert.match(summary.signals[0],/Організаційний чекап показав, що в компанії/);
   assert.ok(analysis.actions.some(a=>a.basis_codes.includes('E09')&&a.basis_codes.includes('E26')));
   assert.ok(summary.steps.length>=2);
   assert.doesNotMatch(summary.steps.join(' '),/Переглянути планування і коригування навантаження/);
@@ -1359,8 +1359,8 @@ test('related findings across modules use one executive priority and distinct fi
 test('an unfavorable survey result and linked favorable checkup are described as a discrepancy',()=>{
   setSurveyIssueScenario('E26');
   const summary=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
-  assert.match(summary.signals[0],/^Відповіді працівників і дані чекапу компанії різняться\./);
-  assert.match(summary.signals[0],/звичний обсяг роботи не завжди вдається якісно виконати.*Водночас у чекапі/);
+  assert.match(summary.signals[0],/^Відповіді працівників і дані організаційного чекапу компанії різняться\./);
+  assert.match(summary.signals[0],/звичний обсяг роботи не завжди вдається якісно виконати.*Водночас в організаційному чекапі/);
   assert.ok(summary.steps.some(step=>step.includes('як розподіляють завдання')));
 });
 
@@ -1399,9 +1399,9 @@ test('an all-clear summary and insufficient-data summary remain distinct',()=>{
   const noEvidence=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation({
     E:{eligible:false},L:{eligible:false},P:{done:true,answers:Object.fromEntries(portal.api.P_LIST.map(item=>[item.code,'insufficient']))}
   }));
-  assert.equal(noEvidence.signals.length,3);
+  assert.equal(noEvidence.signals.length,5);
   assert.match(noEvidence.signals.join(' '),/бракує підтверджень/);
-  assert.equal(noEvidence.steps.length,3);
+  assert.equal(noEvidence.steps.length,4);
 });
 
 test('the safety signal and all critical practice gaps survive the executive summary limit',()=>{
@@ -1414,12 +1414,12 @@ test('the safety signal and all critical practice gaps survive the executive sum
   for(const topic of [/суперечливих.*вимог/,/адаптацію умов роботи/,/системне перевантаження/]){
     assert.match(summary.signals.slice(1).join(' '),topic);
   }
-  assert.match(summary.steps[0],/Якщо є безпосередня загроза, негайно подбати про захист/);
+  assert.match(summary.steps[0],/конфіденційний канал для повідомлення про неприйнятну поведінку/);
   portal.api.render();
   for(const html of [portal.app.innerHTML,portal.api.buildReportHtml(environment)]){
     const block=html.match(/<section class="profile-executive-summary">([\s\S]*?)<\/section>/)[1];
     assert.match(block,/сигнал про можливу неприйнятну поведінку/);
-    assert.match(block,/Якщо є безпосередня загроза, негайно подбати про захист/);
+    assert.match(block,/конфіденційний канал для повідомлення про неприйнятну поведінку/);
   }
 });
 
@@ -1431,14 +1431,15 @@ test('a measured adverse safety response is retained below the module threshold,
     environment.survey.results.e=portal.api.aggregateSource(rows,'E');
     const summary=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
     assert.equal(summary.signals.some(signal=>signal.includes('можливу неприйнятну поведінку')),count===20);
-    assert.equal(summary.steps.some(step=>step.includes('безпосередня загроза')),count===20);
+    assert.equal(summary.steps.some(step=>step.includes('конфіденційний канал для повідомлення про неприйнятну поведінку')),count===20);
+    assert.doesNotMatch(summary.steps.join(' '),/безпосередня загроза|негайно подбати/);
   }
 });
 
 test('a priority supported by concordant sources does not imply a discrepancy',()=>{
   setRuntimeScenario({eOverrides:{E26:1},pOverrides:{P31:'no'}});
   const summary=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
-  assert.match(summary.signals[0],/Відповіді працівників показують, що звичний обсяг роботи.*Чекап показав, що в компанії бракує.*реагувати на системне перевантаження/);
+  assert.match(summary.signals[0],/Відповіді працівників показують, що звичний обсяг роботи.*Організаційний чекап показав, що в компанії бракує.*реагувати на системне перевантаження/);
   assert.doesNotMatch(summary.signals[0],/різняться/);
 });
 
@@ -1545,8 +1546,34 @@ test('the company checkup summary uses company scope even if an environment has 
   portal.api.render();
   for(const block of [extract(portal.app.innerHTML),report]){
     assert.match(block,/Висновок ґрунтується на організаційному чекапі компанії/);
-    assert.match(block,/За чекапом статус «Ясно» мають 6 із 7 модулів/);
+    assert.match(block,/За організаційним чекапом статус «Ясно» мають 6 із 7 модулів/);
     assert.match(block,/реагувати на системне перевантаження/);
     assert.doesNotMatch(block,/бракує анкет|цього робочого середовища|звичний обсяг роботи/);
   }
+});
+
+
+test('executive recommendations for participation, misconduct and unconfirmed practices stand on their own',()=>{
+  const {environment}=setRuntimeScenario({
+    eOverrides:{E31:1,E23:1},pOverrides:{P08:'insufficient',P29:'insufficient',P15:'no',P16:'no',P27:'no'}
+  });
+  const analysis=portal.api.barometerSemanticInterpretation();
+  const summary=portal.api.profileSummaryModel(analysis);
+  const policy='Забезпечити конфіденційний канал для повідомлення про неприйнятну поведінку та дієву процедуру реагування.';
+  const resourceAction=/На останньому робочому прикладі перевірити, кому керівник передав питання.*і коли отримав рішення/;
+  const changeAction=/коли й з ким обговорили останню суттєву зміну в роботі до ухвалення рішення.*після впровадження/;
+  assert.equal(summary.steps.filter(step=>step===policy).length,1);
+  assert.ok(summary.steps.some(step=>step.includes('формування пропозицій щодо покращення умов робочого середовища та організації роботи')));
+  assert.ok(summary.steps.some(step=>/анонімне опитування.*неприйнятною поведінкою.*перегляду політики щодо насильства й домагань/.test(step)));
+  assert.doesNotMatch(summary.steps.join(' '),/ці відповіді|зазначені практики|безпосередня загроза/);
+  assert.equal(summary.signals.filter(line=>line.startsWith('За організаційним чекапом бракує підтверджень')).length,2);
+  assert.ok(summary.steps.some(step=>resourceAction.test(step)));
+  assert.ok(summary.steps.some(step=>changeAction.test(step)));
+  assert.match(analysis.modules[2].sections.steps.map(step=>step.text).join(' '),resourceAction);
+  assert.match(analysis.modules[5].sections.steps.map(step=>step.text).join(' '),changeAction);
+  assert.doesNotMatch(analysis.modules[7].sections.steps.map(step=>step.text).join(' '),/негайний захист|безпосередня загроза/);
+  const report=portal.api.buildReportHtml(environment);
+  assert.ok(report.includes(policy));
+  assert.match(report,resourceAction);
+  assert.match(report,changeAction);
 });
