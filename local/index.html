@@ -3106,21 +3106,33 @@ function profileV45Problem(input,code){return ['negative','partial'].includes(in
 // Method selection uses item meaning and available signals, never the weather alone.
 const PROFILE_V45_SENSITIVE=['E06','E11','E12','E13','E14','E15','E20','E30','E31'];
 function profileV45NeedsClarification(input,code){return profileV45Problem(input,code)||(code==='E31'&&['favorable','mixed'].includes(input.branches.E31)&&input.E.metrics?.E31?.unfavorable>0)}
+function profileV45ClarificationQuestions(codes,opening='З’ясувати'){
+ const clauses=codes.map(code=>PROFILE_SUMMARY_SURVEY[code][0]);
+ const sentences=[];
+ for(let index=0;index<clauses.length;index+=2){
+  sentences.push((index?'Також уточнити, чи ':opening+', чи ')+clauses.slice(index,index+2).join(' і чи ')+'.');
+ }
+ return sentences.join(' ');
+}
 function profileV45ClarificationUnits(input,routes,onlyModule=null){
  const out=[],trustConcern=['E11','E15','E30','E31'].some(c=>profileV45NeedsClarification(input,c));
  for(let mid=1;mid<=7;mid++)for(const source of ['E','L']){
   if(onlyModule&&mid!==onlyModule)continue;
-  const codes=SURVEY_ITEMS.filter(x=>x.module===mid&&x.source===source&&(profileV45NeedsClarification(input,x.code)||input.branches[x.code]==='mixed')).map(x=>x.code);
+  const codes=SURVEY_ITEMS.filter(({module,source:itemSource,code})=>{
+   if(module!==mid||itemSource!==source)return false;
+   const needsClarification=profileV45NeedsClarification(input,code);
+   return code==='E31'?input.branches[code]==='mixed'&&!needsClarification:
+    needsClarification||input.branches[code]==='mixed';
+  }).map(item=>item.code);
   const group=c=>(onlyModule?'profile':routes[c]||'profile')+'|'+(source==='E'&&(trustConcern||PROFILE_V45_SENSITIVE.includes(c))?'pulse':'conversation');
   for(const key of barometerUnique(codes.map(group))){
-   const route=key.split('|')[0],own=codes.filter(c=>group(c)===key),topics=own.map(c=>c==='E31'?'неприйнятне ставлення':profileV45InlineLabel(c)).join('; ');
+   const route=key.split('|')[0],own=codes.filter(c=>group(c)===key);
    const sensitive=source==='E'&&(trustConcern||own.some(c=>PROFILE_V45_SENSITIVE.includes(c)));
    let text;
    if(sensitive){
-    const why=own.some(c=>PROFILE_V45_SENSITIVE.includes(c))?'питання стосуються ставлення, безпеки висловлювання або довіри до конфіденційності':'потребують уточнення також '+['E11','E15','E30','E31'].filter(c=>profileV45NeedsClarification(input,c)).map(c=>({E11:'сумніви в безпеці відкритого обговорення робочих проблем',E15:'побоювання наслідків повідомлення про неприйнятну поведінку',E30:'сумніви в конфіденційності та безпеці звернення по допомогу',E31:'сигнали про неприйнятне ставлення'}[c])).join('; ');
-    text=`Організувати анонімне пульс-опитування щодо таких питань: ${topics}. Обрати цей спосіб, оскільки ${why}. Збирати лише узагальнені відповіді без імен та впізнаваних деталей. Якщо анонімність забезпечити неможливо, не збирати відповіді в малій групі; запропонувати добровільне індивідуальне звернення через безпечний канал із поясненням меж конфіденційності.`;
+    text=`Уточнити досвід працівників в анонімному пульс-опитуванні. ${profileV45ClarificationQuestions(own)} Збирати відповіді без імен і деталей, за якими можна впізнати людину. Якщо в малій групі неможливо забезпечити анонімність, запропонувати добровільне індивідуальне звернення через безпечний канал і пояснити межі конфіденційності.`;
    }else{
-    text=`Запропонувати короткі добровільні конфіденційні розмови ${source==='E'?'з працівниками':'з керівниками команд'} щодо таких питань: ${topics}. Цей спосіб допоможе з’ясувати конкретні робочі перешкоди та потрібні зміни. Заздалегідь пояснити, хто матиме доступ до інформації; у висновках не називати учасників і не з’ясовувати, хто як відповів в анкеті.`;
+    text=`Запропонувати короткі добровільні конфіденційні розмови ${source==='E'?'з працівниками':'з керівниками команд'}. ${profileV45ClarificationQuestions(own)} Попросити навести робочі приклади, щоб зрозуміти, де виникають труднощі та які зміни можуть допомогти. Заздалегідь пояснити, хто матиме доступ до інформації. У висновках узагальнити почуте без імен та впізнаваних деталей і не з’ясовувати, хто як відповів в анкеті.`;
     if(source==='E')text+=' Якщо після розмов незрозуміло, наскільки поширена перешкода, провести анонімне пульс-опитування за умови захисту анонімності.';
    }
    const u=profileV45Unit(own[0],[text],[],[],'clarify:'+mid+':'+source+':'+key);
@@ -3131,14 +3143,18 @@ function profileV45ClarificationUnits(input,routes,onlyModule=null){
  for(const employee of [...out].filter(u=>u.method==='confidential-conversation'&&u.codes[0][0]==='E')){
   const manager=out.find(u=>u.module===employee.module&&u.route===employee.route&&u.method===employee.method&&u.codes[0][0]==='L');
   if(!manager)continue;
-  const topics=u=>u.codes.map(c=>'«'+profileV45InlineLabel(c)+'»').join('; ');
-  employee.steps=[`Запропонувати короткі добровільні конфіденційні розмови з працівниками щодо питань ${topics(employee)} та з керівниками команд щодо питань ${topics(manager)}. З’ясувати конкретні робочі перешкоди та потрібні зміни. Заздалегідь пояснити, хто матиме доступ до інформації; у висновках не називати учасників і не з’ясовувати, хто як відповів в анкеті. Якщо після розмов незрозуміло, наскільки поширена перешкода, провести анонімне пульс-опитування за умови захисту анонімності.`];
+  const conversation=employee.steps[0];
+  const employeeQuestions=profileV45ClarificationQuestions(employee.codes);
+  const guidance=conversation.slice(conversation.indexOf(employeeQuestions)+employeeQuestions.length).trim();
+  employee.steps=[
+   'Запропонувати короткі добровільні конфіденційні розмови окремо з працівниками й керівниками команд.',
+   profileV45ClarificationQuestions(employee.codes,'З працівниками з’ясувати'),
+   profileV45ClarificationQuestions(manager.codes,'З керівниками команд з’ясувати'),
+   guidance
+  ];
   employee.codes=[...employee.codes,...manager.codes];employee.id=employee.id.replace(':E:',':EL:');out.splice(out.indexOf(manager),1);
  }
  for(const u of out){
-  if(u.codes.some(c=>input.branches[c]==='mixed')){
-   u.steps[0]=u.steps[0].replace('Цей спосіб допоможе з’ясувати конкретні робочі перешкоди та потрібні зміни.','З’ясувати, що вплинуло на відповіді, чи є робочі перешкоди та чи потрібні організаційні зміни.').replace('З’ясувати конкретні робочі перешкоди та потрібні зміни.','З’ясувати, що вплинуло на відповіді, чи є робочі перешкоди та чи потрібні організаційні зміни.');
-  }
   if(u.codes.some(c=>input.branches[c]==='partial'))u.steps[0]+=' Для часткового погодження з’ясувати, що заважає однозначно підтвердити твердження; не робити висновку про конкретне порушення.';
  }
  return out;
@@ -3388,11 +3404,12 @@ function profileV45BuildUnits(input,routes){
  const e31=input.branches.E31,metric=input.E.metrics?.E31;
  if(['negative','partial'].includes(e31)||(metric&&metric.unfavorable>0&&['mixed','favorable'].includes(e31))){
   const u=profileV45Unit('E31',profileV45Copy('E31-ACTION','Уточнення оцінок'),[],profileV45Copy('E31-FOCUS','На що звернути увагу '+(e31==='partial'?'Б':'А')),'E31-ACTION');
+  u.steps.push('Якщо в малій групі неможливо забезпечити анонімність, запропонувати добровільне індивідуальне звернення через безпечний канал і пояснити межі конфіденційності.');
   // The questionnaire only activates clarification. Later stages are explicit conditional guidance.
   if(e31!=='partial'){
    u.steps.push(...profileV45Copy('E31-ACTION','Невідкладний захист').map(t=>profileV45Step(t,'E31')));
    const stages=profileV45Copy('E31-ACTION','Розгляд звернень');
-   u.steps.push(profileV45Step(stages[0].replace('Розглянути повідомлення','Розглянути за надходження повідомлення'),'E31'));
+   u.steps.push(profileV45Step(stages[0].replace(/^Розглянути повідомлення про конкретні випадки/u,'Якщо надійшло повідомлення про конкретний випадок, розглянути його'),'E31'));
    u.steps.push(profileV45Step(stages[1],'E31'));
    for(const t of profileV45Copy('E31-ACTION','Заходи за встановленими ризиками'))u.steps.push(profileV45Step(t,'E31'));
    const conditional=profileV45Copy('E31-ACTION',checksField);
@@ -3512,13 +3529,11 @@ function profileV45Module(input,mid,units,actions,p12Scenario){
  if(mixed.length){
   const sources=['E','L'].filter(source=>mixed.some(x=>x.source===source));
   const audience=sources.length===2?'працівників і керівників команд':sources[0]==='E'?'працівників':'керівників команд';
-  addAlign(`Відповіді ${audience} містять змішані оцінки: за частиною питань результат ще не відповідає критеріям «Ясно». Ці відповіді потребують уточнення, хоча не досягають порога проблемного аспекту.`);
+  addAlign(`За частиною тверджень відповіді ${audience} різняться. Ці оцінки потребують уточнення, щоб зрозуміти, у яких робочих ситуаціях можуть виникати труднощі.`);
   if(input.P.done&&practices.every(p=>input.P.answers[p.code]==='full')){
-   const experience=input.E.eligible&&input.L.eligible?'сприятливого досвіду працівників або достатньої підтримки керівників команд':input.E.eligible?'сприятливого досвіду працівників':'достатньої підтримки керівників команд';
-   addAlign('За організаційним чекапом усі практики модуля реалізовано повністю. Сприятливий чекап сам по собі не підтверджує '+experience+'.');
+   addAlign('За чекапом компанія повністю впровадила всі практики модуля. На робочих прикладах варто перевірити, як ці практики застосовують у цьому середовищі.');
   }
-  for(const source of sources)attention.push(`Питання для уточнення за відповідями ${source==='E'?'працівників':'керівників команд'}: ${mixed.filter(x=>x.source===source).map(x=>profileV45InlineLabel(x.code)).join('; ')}.`);
-  attention.push('Змішані відповіді уточнювати без припущення про конкретне порушення; коригувальні заходи визначати за підтвердженими потребами.');
+  attention.push('Звернути увагу на робочі ситуації, у яких досвід учасників різниться. Рішення про зміни ухвалювати після уточнення причин та умов, у яких виникають труднощі.');
  }
  if(mid===2&&p12Scenario){for(const t of profileV45Copy(p12Scenario,'Висновок'))addAlign(t);for(const c of p12Scenario==='P12-S1'?['E07','L04','P12']:p12Scenario==='P12-S2'?['E09','L06','P12']:p12Scenario==='P12-S3'?['E07','L04','P12']:['P12'])explained.add(c)}
  if(mid===2&&input.branches.L05==='favorable'&&input.branches.E08==='negative'){addAlign(profileV45Copy('G-ALIGN','Фрагмент L05 та E08')[0]);explained.add('E08');explained.add('L05')}
@@ -3549,8 +3564,12 @@ function profileV45Module(input,mid,units,actions,p12Scenario){
    for(const branch of ['negative','partial']){
     const codes=survey.filter(x=>x.source===source&&input.branches[x.code]===branch&&!explained.has(x.code)).map(x=>x.code);
     if(codes.length){
-     const intro=branch==='negative'?`Несприятливі відповіді ${words} стосуються таких питань`:`Часткове погодження без несприятливих відповідей ${words} потребує уточнення щодо таких питань`;
-     addAlign(intro+': '+codes.map(profileV45InlineLabel).join('; ')+'.');
+     const intro=branch==='negative'?`Несприятливі відповіді ${words} показують, що `:`За відповідями ${words} поки немає однозначного підтвердження, що `;
+     const clauses=codes.map(code=>PROFILE_SUMMARY_SURVEY[code][branch==='negative'?1:0]);
+     for(let index=0;index<clauses.length;index+=2){
+      addAlign((index?(branch==='negative'?'З відповідей також видно, що ':'Також варто уточнити, чи '):intro)+
+       clauses.slice(index,index+2).join(index&&branch==='partial'?' і чи ':' і що ')+'.');
+     }
     }
    }
   }
@@ -3561,12 +3580,15 @@ function profileV45Module(input,mid,units,actions,p12Scenario){
   }
   const conflicts=practices.filter(p=>input.P.done&&input.P.answers[p.code]==='full'&&(PROFILE_V45_LINKS[p.code]||[]).some(c=>profileV45Problem(input,c)));
   if(conflicts.length||(input.P.done&&mid===7&&profileV45Problem(input,'E31')&&['P37','P38','P39'].every(c=>input.P.answers[c]==='full')))addAlign(profileV45Copy('G-ALIGN','Загальний фрагмент')[0]);
-  const strong=[];
   for(const source of ['E','L']){
    const codes=survey.filter(x=>x.source===source&&input.branches[x.code]==='favorable'&&!explained.has(x.code)).map(x=>x.code);
-   if(codes.length)strong.push((source==='E'?'працівники':'керівники')+' сприятливо оцінюють такі питання, як '+codes.map(profileV45InlineLabel).join('; '));
+   const clauses=codes.map(code=>PROFILE_SUMMARY_SURVEY[code][0]);
+   const group=source==='E'?'працівників':'керівників команд';
+   for(let index=0;index<clauses.length;index+=2){
+    addAlign((index?'За цим опитуванням також видно, що ':'За сприятливими відповідями '+group+' видно, що ')+
+     clauses.slice(index,index+2).join(' і що ')+'.');
+   }
   }
-  if(strong.length)addAlign('Сильна сторона: '+strong.join(', а ')+'.');
  }
  for(const source of ['E','L']){
   if(!input[source].total)notes.push(source==='E'?'Немає відповідей працівників.':'Немає відповідей керівників.');
@@ -3575,7 +3597,7 @@ function profileV45Module(input,mid,units,actions,p12Scenario){
  }
  if(survey.some(x=>input.branches[x.code]==='applicability'))notes.push('Перевірити, чи ці питання стосуються роботи цього середовища та чи зрозумілі їхні формулювання. Якщо питання застосовні, з’ясувати причину нестачі відповідей і за потреби повторити анонімне опитування. Висновки за цими питаннями робити лише після отримання достатніх даних. Якщо питання не стосуються роботи середовища, не робити за ними висновків.');
  if(input.P.done){
-  const focus=practices.filter(p=>['no','partial'].includes(input.P.answers[p.code])&&!ownUnits.some(u=>u.codes.includes(p.code)&&u.attention.length));
+  const focus=practices.filter(p=>(p.code!=='P40'||input.P.p40Applicable)&&['no','partial'].includes(input.P.answers[p.code])&&!ownUnits.some(u=>u.codes.includes(p.code)&&u.attention.length));
   const partial=focus.filter(p=>input.P.answers[p.code]==='partial'),missing=focus.filter(p=>input.P.answers[p.code]==='no');
   if(partial.length)attention.push(PROFILE_V45_PARTIAL_RULE);
   if(missing.length)attention.push('Визначити, що потрібно запровадити або відновити у практиках: '+missing.map(p=>profileV45InlineLabel(p.code)).join('; ')+'.');
@@ -3595,6 +3617,9 @@ function profileV45Module(input,mid,units,actions,p12Scenario){
  if(allFavorable){sections.attention=['Перевіряти стійкість наявних практик під час змін у роботі.'];sections.checks=[{text:profileV45Copy('G-REPEAT','Критерій В')[0],codes:survey.filter(x=>input.branches[x.code]==='favorable').map(x=>x.code),units:['G-REPEAT'],route:null}]}
  if(input.P.done&&practices.every(p=>['no','partial'].includes(input.P.answers[p.code]))){
   sections.checks.push({text:'У повторному організаційному чекапі перевірено реалізацію погоджених змін за всіма шістьма практиками та їх фактичне застосування '+(input.environmentId==null?'в компанії.':'в цьому робочому середовищі.'),codes:practices.map(p=>p.code),units:['practice-review'],route:null});
+ }
+ if(mid===7&&input.P.done&&input.P.p40Known&&!input.P.p40Applicable&&['no','partial'].includes(input.P.answers.P40)){
+  sections.alignment.push('За уточненням умов роботи ризик агресії, насильства чи домагань з боку третіх осіб у цьому середовищі не підтвердився. Стан практики зафіксовано в чекапі компанії.');
  }
  if(mid===7&&['favorable','mixed'].includes(input.branches.E31)&&input.E.metrics.E31.unfavorable===0)sections.checks.push({text:'Повторне опитування щодо неприйнятного ставлення: частка сприятливих відповідей не знижується, а несприятливих відповідей немає.',codes:['E31'],units:['E31-R3'],route:null,kind:'repeat'});
  if(input.P.done&&input.P.answers.P13==='no'&&mid===3)sections.attention.push('Відсутність правил поважної взаємодії є критичною прогалиною практики; ця оцінка сама по собі не встановлює конкретного випадку неприйнятної поведінки.');
@@ -4048,7 +4073,7 @@ const PROFILE_SUMMARY_SURVEY={
  E13:["у команді можна попросити допомоги без страху осуду", "просити допомоги в команді не завжди можна без страху осуду"],
  E14:["у команді можна бути собою і робити свій внесок без страху негативного ставлення", "не всі почуваються в команді достатньо безпечно, щоб бути собою і робити свій внесок"],
  E15:["про неприйнятну поведінку можна повідомити без страху наслідків", "є побоювання щодо наслідків повідомлення про неприйнятну поведінку"],
- E16:["оплата відповідає робочим обов’язкам", "є незгода з тим, що оплата відповідає робочим обов’язкам"],
+ E16:["працівники вважають свою оплату справедливою з огляду на обов’язки", "частина працівників вважає свою оплату несправедливою з огляду на обов’язки"],
  E17:["внесок працівників помічають і визнають", "внесок у роботу не завжди помічають і визнають"],
  E18:["доступ до інформації та ресурсів рівний для людей у схожих ролях", "доступ до інформації та ресурсів може різнитися навіть у схожих ролях"],
  E19:["можливості професійного розвитку однаково доступні", "можливості професійного розвитку доступні не всім на однакових умовах"],
@@ -4243,12 +4268,31 @@ function profileSummaryModel(analysis,rows=[]){
    const audience=survey[0][0]==='E'?'працівниками':'керівниками команд';
    steps.push(safety?'За допомогою анонімного опитування з’ясувати, з якими робочими ситуаціями пов’язані ці відповіді.':
     sensitive?'Уточнити описані обставини за допомогою анонімного опитування.':
-    'З’ясувати, у яких робочих ситуаціях виникають описані труднощі, під час добровільних конфіденційних розмов із '+audience+'.');
+    'З’ясувати під час добровільних конфіденційних розмов із '+audience+', у яких ситуаціях виникають труднощі.');
   }
   if(safety)steps.unshift('Якщо є безпосередня загроза, негайно подбати про захист працівників і діяти за чинною процедурою реагування.');
   return {safety,critical,storm,discrepancy,support:new Set(codes.map(c=>c[0])).size,
    order,finding:finding.join(' '),steps:barometerUnique(steps)};
  }).filter(group=>group.finding);
+ for(const row of rows){
+  const mixed=SURVEY_ITEMS.filter(item=>item.module===row.m&&input.branches[item.code]==='mixed');
+  const sources=['E','L'].filter(source=>row[source.toLowerCase()]==='Хмарно'&&
+   mixed.some(item=>item.source===source)&&
+   !SURVEY_ITEMS.some(item=>item.module===row.m&&item.source===source&&profileV45NeedsClarification(input,item.code)));
+  if(!sources.length)continue;
+  const audience=sources.map(source=>source==='E'?'працівників':'керівників команд').join(' і ');
+  const sensitive=sources.includes('E')&&
+   (mixed.some(item=>PROFILE_V45_SENSITIVE.includes(item.code))||
+   ['E11','E15','E30','E31'].some(code=>profileV45NeedsClarification(input,code)));
+  priorities.push({
+   safety:false,critical:false,storm:false,discrepancy:false,support:0,order:priorities.length,
+   finding:'У модулі «'+M[row.m-1]+'» відповіді '+audience+' дають статус «Хмарно». Оцінки варто уточнити, щоб зрозуміти, у яких робочих ситуаціях виникають труднощі.',
+   steps:sensitive?[
+    'Уточнити змішані оцінки працівників у модулі «'+M[row.m-1]+'» за допомогою анонімного пульс-опитування.'+
+     (sources.includes('L')?' Окремо обговорити оцінки керівників команд у добровільних конфіденційних розмовах.':'')
+   ]:['Провести короткі добровільні конфіденційні розмови про робочі ситуації, описані в деталях модуля «'+M[row.m-1]+'».']
+  });
+ }
  priorities.sort((a,b)=>Number(b.safety)-Number(a.safety)||Number(b.critical)-Number(a.critical)||Number(b.storm)-Number(a.storm)||
   Number(b.support>1||b.discrepancy)-Number(a.support>1||a.discrepancy)||b.support-a.support||a.order-b.order);
  // A signal requiring protective action must survive the summary limit alongside critical practice gaps.
@@ -4300,7 +4344,7 @@ function profileSummaryDataGaps(input,company){
    gaps.push({
     finding:total?'Для аналізу опитування '+audience+' є '+total+' анкет за мінімуму '+minimum+'.':
      'Для цього робочого середовища бракує анкет '+audience+'.',
-    step:'Перевірити, чи '+audience+' запросили до опитування та чи всі отримані анкети імпортовано. Якщо група менша за мінімум, уточнити умови роботи через конфіденційні розмови.'
+    step:'Перевірити, чи '+audience+' запросили до опитування та чи всі отримані анкети імпортовано. Якщо в робочому середовищі людей цієї групи менше, ніж потрібно для розрахунку, уточнити умови роботи в добровільних конфіденційних розмовах.'
    });
    continue;
   }
