@@ -1483,3 +1483,50 @@ test('a gap in one aspect remains visible alongside a supported priority',()=>{
   assert.match(summary.signals.join(' '),/бракує застосовних відповідей.*ясність обов’язків/);
   assert.match(summary.steps.join(' '),/Перевірити експорт анкет працівників/);
 });
+
+test('the executive overview reflects all modules and the favorable results of available sources',()=>{
+  const {environment}=setRuntimeScenario({eOverrides:{E01:1,E26:1},pOverrides:{P31:'no'}});
+  const block=html=>html.match(/<section class="profile-executive-summary">([\s\S]*?)<\/section>/)?.[1]||'';
+  portal.api.render();
+  for(const html of [portal.app.innerHTML,portal.api.buildReportHtml(environment)]){
+    assert.match(block(html),/За всіма трьома джерелами статус «Ясно» мають 5 із 7 модулів/);
+    assert.match(block(html),/робочі обов’язки/);
+    assert.match(block(html),/звичний обсяг роботи/);
+  }
+
+  setRuntimeScenario({lCount:0});
+  portal.api.getState().r.periods[0].checkup.done=false;
+  const partial=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
+  assert.equal(partial.overview,'За опитуванням працівників статус «Ясно» мають 7 із 7 модулів.');
+  assert.match(partial.signals.join(' '),/бракує анкет керівників команд/);
+  assert.match(partial.signals.join(' '),/чекап ще не завершено/);
+});
+
+test('the executive summary explains the evidence for each specific workload recommendation',()=>{
+  const {environment}=setRuntimeScenario({eOverrides:{E26:1,E27:1,E28:1},pOverrides:{P31:'no',P32:'partial'}});
+  const analysis=portal.api.barometerSemanticInterpretation();
+  const summary=portal.api.profileSummaryModel(analysis);
+  assert.match(summary.signals[0],/звичний обсяг роботи.*передбачені перерви.*поза робочим часом/);
+  for(const step of [/обсяг завдань/,/користуватися перервами/,/відповідей поза робочим часом/]){
+    assert.match(summary.steps.join(' '),step);
+  }
+  const detail=analysis.modules[6].actions.find(action=>action.id==='M6-A1');
+  for(const code of ['E26','E27','E28'])assert.ok(detail?.basis_codes.includes(code));
+  const report=portal.api.buildReportHtml(environment);
+  assert.match(report.split('Детальні результати за модулями')[0],/навіть коли ситуація не екстрена/);
+});
+
+test('the company checkup summary uses company scope even if an environment has survey data',()=>{
+  setRuntimeScenario({eOverrides:{E26:1},pOverrides:{P31:'no'}});
+  const company={id:null,name:'Компанія',scope:'company',survey:{e:0,l:0}};
+  const extract=html=>html.match(/<section class="profile-executive-summary">([\s\S]*?)<\/section>/)?.[1]||'';
+  const report=extract(portal.api.buildReportHtml(company));
+  portal.api.getState().env=null;
+  portal.api.render();
+  for(const block of [extract(portal.app.innerHTML),report]){
+    assert.match(block,/Висновок ґрунтується на організаційному чекапі компанії/);
+    assert.match(block,/За чекапом статус «Ясно» мають 6 із 7 модулів/);
+    assert.match(block,/реагувати на системне перевантаження/);
+    assert.doesNotMatch(block,/бракує анкет|цього робочого середовища|звичний обсяг роботи/);
+  }
+});
