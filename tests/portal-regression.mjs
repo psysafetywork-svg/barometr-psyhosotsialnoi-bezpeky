@@ -1595,3 +1595,29 @@ test('executive recommendations for participation, misconduct and unconfirmed pr
   assert.match(report,resourceAction);
   assert.match(report,changeAction);
 });
+
+test('module 2 combines conversation guidance without truncation and checks time and skills',()=>{
+  const {environment}=setRuntimeScenario({pOverrides:{P11:'partial'}});
+  for(const [source,count,positive,codes] of [
+    ['E',20,11,['E07','E08','E09']],
+    ['L',10,6,['L04','L06']]
+  ]){
+    const rows=surveyRows(source,count);
+    for(let i=positive;i<count;i++){
+      rows[i].answers={...rows[i].answers,...Object.fromEntries(codes.map(code=>[code,3]))};
+    }
+    environment.survey.results[source.toLowerCase()]=portal.api.aggregateSource(rows,source);
+  }
+  const rows=portal.api.actualResultModel();
+  const row=rows.find(row=>row.m===2);
+  assert.deepEqual([row.e,row.l,row.p],['Хмарно','Хмарно','Хмарно']);
+  const analysis=portal.api.barometerSemanticInterpretation();
+  const steps=analysis.modules[2].sections.steps.map(step=>step.text);
+  assert.ok(steps.some(step=>step.startsWith('Попросити навести робочі приклади')));
+  assert.ok(steps.every(step=>!step.startsWith('чнити,')));
+  assert.equal(steps.filter(step=>step.includes('враховують поточне навантаження')).length,1);
+  for(const text of [steps.join(' '),portal.api.profileSummaryModel(analysis,rows).steps.join(' '),
+    portal.api.buildReportHtml(environment)]){
+    assert.match(text,/достатньо часу, знань і навичок.*індивідуальні розмови/);
+  }
+});

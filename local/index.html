@@ -3108,12 +3108,17 @@ const PROFILE_HARASSMENT_PROCEDURE='Забезпечити конфіденці�
 const PROFILE_V45_SENSITIVE=['E06','E11','E12','E13','E14','E15','E20','E30','E31'];
 function profileV45NeedsClarification(input,code){return profileV45Problem(input,code)||(code==='E31'&&['favorable','mixed'].includes(input.branches.E31)&&input.E.metrics?.E31?.unfavorable>0)}
 function profileV45ClarificationQuestions(codes,opening='З’ясувати'){
- const clauses=codes.map(code=>PROFILE_SUMMARY_SURVEY[code][0]);
+ const clauses=codes.filter(code=>code!=='L04').map(code=>PROFILE_SUMMARY_SURVEY[code][0]);
  const sentences=[];
  for(let index=0;index<clauses.length;index+=2){
   sentences.push((index?'Також уточнити, чи ':opening+', чи ')+clauses.slice(index,index+2).join(' і чи ')+'.');
  }
+ if(codes.includes('L04'))sentences.push(PROFILE_V45_CLARIFICATIONS.L04);
  return sentences.join(' ');
+}
+function profileV45ConversationGuidance(source){
+ const guidance='Попросити навести робочі приклади, щоб зрозуміти, де виникають труднощі та які зміни можуть допомогти. Заздалегідь пояснити, хто матиме доступ до інформації. У висновках узагальнити почуте без імен та впізнаваних деталей і не з’ясовувати, хто як відповів в анкеті.';
+ return source==='E'?guidance+' Якщо після розмов незрозуміло, наскільки поширена перешкода, провести анонімне пульс-опитування за умови захисту анонімності.':guidance;
 }
 function profileV45ClarificationUnits(input,routes,onlyModule=null){
  const out=[],trustConcern=['E11','E15','E30','E31'].some(c=>profileV45NeedsClarification(input,c));
@@ -3133,8 +3138,7 @@ function profileV45ClarificationUnits(input,routes,onlyModule=null){
    if(sensitive){
     text=`Уточнити досвід працівників в анонімному пульс-опитуванні. ${profileV45ClarificationQuestions(own)} Збирати відповіді без імен і деталей, за якими можна впізнати людину. Якщо в малій групі неможливо забезпечити анонімність, запропонувати добровільне індивідуальне звернення через безпечний канал і пояснити межі конфіденційності.`;
    }else{
-    text=`Запропонувати короткі добровільні конфіденційні розмови ${source==='E'?'з працівниками':'з керівниками команд'}. ${profileV45ClarificationQuestions(own)} Попросити навести робочі приклади, щоб зрозуміти, де виникають труднощі та які зміни можуть допомогти. Заздалегідь пояснити, хто матиме доступ до інформації. У висновках узагальнити почуте без імен та впізнаваних деталей і не з’ясовувати, хто як відповів в анкеті.`;
-    if(source==='E')text+=' Якщо після розмов незрозуміло, наскільки поширена перешкода, провести анонімне пульс-опитування за умови захисту анонімності.';
+    text=`Запропонувати короткі добровільні конфіденційні розмови ${source==='E'?'з працівниками':'з керівниками команд'}. ${profileV45ClarificationQuestions(own)} ${profileV45ConversationGuidance(source)}`;
    }
    const u=profileV45Unit(own[0],[text],[],[],'clarify:'+mid+':'+source+':'+key);
    u.codes=own;u.route=onlyModule||route==='profile'?null:route;u.profileOnly=!u.route;u.method=sensitive?'anonymous-pulse':'confidential-conversation';u.module=mid;out.push(u);
@@ -3144,14 +3148,11 @@ function profileV45ClarificationUnits(input,routes,onlyModule=null){
  for(const employee of [...out].filter(u=>u.method==='confidential-conversation'&&u.codes[0][0]==='E')){
   const manager=out.find(u=>u.module===employee.module&&u.route===employee.route&&u.method===employee.method&&u.codes[0][0]==='L');
   if(!manager)continue;
-  const conversation=employee.steps[0];
-  const employeeQuestions=profileV45ClarificationQuestions(employee.codes);
-  const guidance=conversation.slice(conversation.indexOf(employeeQuestions)+employeeQuestions.length).trim();
   employee.steps=[
    'Запропонувати короткі добровільні конфіденційні розмови окремо з працівниками й керівниками команд.',
    profileV45ClarificationQuestions(employee.codes,'З працівниками з’ясувати'),
    profileV45ClarificationQuestions(manager.codes,'З керівниками команд з’ясувати'),
-   guidance
+   profileV45ConversationGuidance('E')
   ];
   employee.codes=[...employee.codes,...manager.codes];employee.id=employee.id.replace(':E:',':EL:');out.splice(out.indexOf(manager),1);
  }
@@ -3196,7 +3197,7 @@ const PROFILE_V45_CLARIFICATIONS={
  L01:'З’ясувати, які межі відповідальності та повноважень керівників команд потребують уточнення і які рішення вони можуть ухвалювати самостійно.',
  L02:'З’ясувати, якої актуальної інформації керівникам команд бракує, щоб пояснювати працівникам завдання, відповідальність та очікувані результати.',
  L03:'З’ясувати, чи знають керівники команд, до кого звернутися за нечітких або суперечливих вимог, і що може затримувати отримання уточнень.',
- L04:'З’ясувати, що заважає керівникам команд знаходити час для регулярних індивідуальних розмов із працівниками.',
+ L04:'З’ясувати, чи мають керівники команд достатньо часу, знань і навичок, щоб регулярно проводити індивідуальні розмови з працівниками, і якої підтримки вони потребують.',
  L05:'З’ясувати, чи знають керівники команд, кому передавати робочі питання за межами своїх повноважень і як отримати допомогу в їх вирішенні.',
  L06:'З’ясувати, яких ресурсів керівникам команд бракує для організації повсякденної роботи та які завдання це ускладнює.',
  L07:'З’ясувати, яких пояснень або практичних орієнтирів керівникам команд бракує для конструктивного обговорення помилок, з’ясування їх причин і запобігання повторенню.',
