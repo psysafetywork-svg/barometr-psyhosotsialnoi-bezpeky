@@ -820,6 +820,7 @@ function dash(){
 
 
     ${weatherMapHtml(rows,e)}
+    ${profileSummaryHtml(profileV45Analysis())}<h3 class="profile-results-heading">${PROFILE_MODULES_HEADING}</h3>
     <div class="dashboard-grid">${rows.map(r=>matrixModule(r)).join('')}</div>
     <div class="card-actions" style="margin-top:18px"><button class="btn secondary" data-a="plan">Перейти до Плану організаційних дій</button></div>
   </div>`
@@ -2252,7 +2253,9 @@ buildReportHtml=function(eobj){
   const start='<h2>Ключові результати за модулями</h2>',end='<p class="muted">Звіт містить узагальнені результати та рекомендовані організаційні дії.';
   const startIndex=base.indexOf(start),endIndex=base.indexOf(end,startIndex+start.length);
   if(startIndex<0||endIndex<0)return base;
-  return base.slice(0,startIndex+start.length)+moduleHtml+base.slice(endIndex)
+  const beforeModules=base.slice(0,startIndex).replace('<h2>Дані дослідження</h2>',
+    profileSummaryHtml(analysis,true)+'<h2>Дані дослідження</h2>');
+  return beforeModules+'<h2 class="profile-results-heading">'+PROFILE_MODULES_HEADING+'</h2>'+moduleHtml+base.slice(endIndex)
 };
 /* BAROMETER_SEMANTIC_ENGINE_2026_09_22_END */
 
@@ -3705,7 +3708,7 @@ barometerReportModules=function(analysis,rows){return (analysis.input.E.eligible
 const profileV45PreviousReport=buildReportHtml;
 buildReportHtml=function(eobj){
  let report=profileV45PreviousReport(eobj);
- report=report.replace('</style>','\n'+PROFILE_V45_FONT_CSS+'\n'+PROFILE_V45_CSS+'\n'+PROFILE_V45_REPORT_CSS+'</style>');
+ report=report.replace('</style>','\n'+PROFILE_V45_FONT_CSS+'\n'+PROFILE_V45_CSS+'\n'+PROFILE_V45_REPORT_CSS+'\n'+PROFILE_SUMMARY_CSS+'</style>');
  return profileV45Icons(report).replace(/[—–]/g,'-');
 };
 // The module view and exported document use the same local fonts and semantic result.
@@ -3829,7 +3832,7 @@ dash=function(){
  }
  const company=profileV45CompanyTarget();
  if(!canDashboard(company))return `${bar()}<div class="shell"><h2>Організаційний чекап не завершено</h2><p>Завершити чекап, щоб переглянути стан практик.</p><button class="btn ghost" data-a="home">Назад</button></div>`;
- const rows=actualResultModel();return `${bar()}<div class="shell"><div class="hero-mini"><div><p class="eyebrow">Результати організаційного чекапу</p><h2>${h(S.r.company)}</h2><p>${h(period().label)}. Рівень оцінювання: компанія.</p></div><div class="card-actions"><button class="btn ghost" data-a="home">Назад</button><button class="btn secondary" data-a="report-company">Завантажити звіт чекапу</button></div></div>${weatherMapHtml(rows,company)}<div class="dashboard-grid">${rows.map(matrixModule).join('')}</div><button class="btn secondary" data-a="plan">Перейти до Плану організаційних дій</button></div>`;
+ const rows=actualResultModel();return `${bar()}<div class="shell"><div class="hero-mini"><div><p class="eyebrow">Результати організаційного чекапу</p><h2>${h(S.r.company)}</h2><p>${h(period().label)}. Рівень оцінювання: компанія.</p></div><div class="card-actions"><button class="btn ghost" data-a="home">Назад</button><button class="btn secondary" data-a="report-company">Завантажити звіт чекапу</button></div></div>${weatherMapHtml(rows,company)}${profileSummaryHtml(profileV45Analysis())}<h3 class="profile-results-heading">${PROFILE_MODULES_HEADING}</h3><div class="dashboard-grid">${rows.map(matrixModule).join('')}</div><button class="btn secondary" data-a="plan">Перейти до Плану організаційних дій</button></div>`;
 };
 const profileV45Home=home;
 home=function(){
@@ -4027,6 +4030,141 @@ if(document.createElement&&document.head){const style=document.createElement('st
 `;document.head.appendChild(style)}
 
 /* PROFILE_V45_END */
+
+/* Executive findings use the same item results and action routes as the detailed profile. */
+function profileSummaryModel(analysis){
+ const {input,actions}=analysis;
+ const labels=codes=>barometerUnique(codes.map(profileV45InlineLabel).filter(Boolean)).slice(0,2).map(t=>'«'+t+'»').join(', ');
+ const criticalPractice=code=>input.P.done&&input.P.answers[code]==='no'&&
+  (CRITICAL_P.has(code)||(code==='P40'&&input.P.p40Applicable));
+ const concerns=actions.map(action=>({action,codes:action.basis_codes}));
+ const covered=new Set(concerns.flatMap(group=>group.codes));
+ for(const item of SURVEY_ITEMS){
+  if(!covered.has(item.code)&&profileV45NeedsClarification(input,item.code))concerns.push({action:null,codes:[item.code]});
+ }
+ const priorities=concerns.map(({action,codes},order)=>{
+  const survey=codes.filter(c=>c[0]!=='P');
+  const practices=codes.filter(c=>c[0]==='P');
+  const discrepancies=input.P.done?Object.entries(PROFILE_V45_LINKS).filter(([practice,linked])=>
+   (input.P.answers[practice]==='full'&&linked.some(c=>survey.includes(c)&&profileV45Problem(input,c)))||
+   (practices.includes(practice)&&['partial','no'].includes(input.P.answers[practice])&&linked.some(c=>input.branches[c]==='favorable'))):[];
+  const full=discrepancies.filter(([practice])=>input.P.answers[practice]==='full');
+  const pairedSurvey=Object.values(PROFILE_V45_LINKS).filter(linked=>linked.length===2&&linked[0][0]!==linked[1][0]);
+  const surveyDifferences=barometerUnique(pairedSurvey.filter(linked=>linked.some(c=>survey.includes(c)&&profileV45Problem(input,c)))
+   .flatMap(linked=>linked.filter(c=>input.branches[c]==='favorable')));
+  const positiveSurvey=barometerUnique([...surveyDifferences,...discrepancies.filter(([practice])=>input.P.answers[practice]!=='full')
+   .flatMap(([,linked])=>linked.filter(c=>input.branches[c]==='favorable'))]);
+  const critical=practices.some(criticalPractice);
+  const storm=codes.some(code=>{
+   const name=code[0],mid=BAROMETER_ALGORITHM_SPEC.signals[code]?.module;
+   return name!=='P'&&input.branches[code]==='negative'&&input[name].qualityModules?.[mid]?.status==='Буря';
+  });
+  const finding=[];
+  if(action?.id==='M6-A1'&&codes.some(c=>['E26','P31'].includes(c))&&new Set(codes.map(c=>c[0])).size>1)
+   finding.push('Навантаження потребує уваги за кількома джерелами.');
+  for(const [source,audience] of [['E','працівників'],['L','керівників команд']]){
+   const negative=survey.filter(c=>c[0]===source&&input.branches[c]==='negative');
+   const partial=survey.filter(c=>c[0]===source&&input.branches[c]==='partial');
+   const nuance=survey.filter(c=>c[0]===source&&!profileV45Problem(input,c));
+   const favorable=positiveSurvey.filter(c=>c[0]===source&&!codes.includes(c));
+   if(negative.length)finding.push('Несприятливі відповіді '+audience+' стосуються таких тем: '+labels(negative)+'.');
+   if(partial.length)finding.push('Часткове погодження у відповідях '+audience+' потребує уточнення щодо таких тем: '+labels(partial)+'.');
+   if(nuance.length)finding.push('Окремі відповіді '+audience+' потребують уточнення щодо теми '+labels(nuance)+'.');
+   if(favorable.length)finding.push('Водночас сприятливі відповіді '+audience+' стосуються таких пов’язаних тем: '+labels(favorable)+'.');
+  }
+  const missing=practices.filter(c=>input.P.answers[c]==='no'&&(c!=='P40'||input.P.p40Applicable));
+  const partial=practices.filter(c=>input.P.answers[c]==='partial'&&(c!=='P40'||input.P.p40Applicable));
+  if(missing.length)finding.push('За чекапом компанії відсутні або не працюють практики: '+labels(missing)+'.');
+  if(partial.length)finding.push('Чекап компанії показує часткове впровадження практик: '+labels(partial)+'.');
+  if(practices.includes('P40')&&!input.P.p40Known)finding.push('Чекап вказує, що потрібно уточнити актуальність ризику агресії, насильства або домагань з боку третіх осіб для цього середовища.');
+  if(full.length)finding.push('Водночас у чекапі пов’язані практики позначено як повністю впроваджені: '+labels(full.map(([c])=>c))+'. Це привід перевірити, як вони працюють саме в цьому середовищі.');
+
+  const steps=[];
+  if(full.length)steps.push('Перевірити в цьому робочому середовищі доступність і фактичне застосування практик '+labels(full.map(([c])=>c))+'.');
+  if(surveyDifferences.length)steps.push('Зіставити досвід працівників і керівників команд щодо пов’язаних тем '+labels(surveyDifferences)+' та з’ясувати, за яких робочих обставин оцінки різняться.');
+  const isSurveyClarification=survey.length&&!practices.length&&survey.every(c=>input.branches[c]!=='negative');
+  if(action&&(critical||(!full.length&&!surveyDifferences.length)||missing.length||partial.length)&&!isSurveyClarification){
+   if(action.id==='M6-A1'&&survey.some(c=>['E26','E27','E28'].includes(c)&&input.branches[c]==='negative')){
+    if(survey.includes('E26'))steps.push('Зіставити обсяг завдань із часом і ресурсами команди та узгодити, що скоротити, відкласти або перерозподілити.');
+    if(survey.some(c=>['E27','E28'].includes(c)))steps.push('Перевірити, що заважає відпочинку та відновленню, і скоригувати відповідні вимоги до роботи.');
+   }
+   if(!steps.length||critical||missing.length||partial.length)steps.push(action.title.replace(/[.!?]+$/u,'')+'.');
+  }
+  if(!steps.length&&survey.length){
+   const sensitive=survey.some(c=>PROFILE_V45_SENSITIVE.includes(c));
+   steps.push((sensitive?'Уточнити ситуацію за допомогою анонімного збору відповідей':'Уточнити робочі обставини у добровільних конфіденційних розмовах')+
+    ' щодо тем '+labels(survey)+'.');
+  }
+  if(codes.includes('E31')&&['negative','mixed','favorable'].includes(input.branches.E31))
+   steps.push('Якщо є безпосередня загроза, подбати про захист працівників та діяти за чинною процедурою реагування.');
+  return {critical,storm,discrepancy:discrepancies.length>0||surveyDifferences.length>0,support:new Set(codes.map(c=>c[0])).size,
+   order,finding:finding.join(' '),steps:barometerUnique(steps)};
+ }).filter(group=>group.finding);
+ priorities.sort((a,b)=>Number(b.critical)-Number(a.critical)||Number(b.storm)-Number(a.storm)||
+  Number(b.support>1||b.discrepancy)-Number(a.support>1||a.discrepancy)||b.support-a.support||a.order-b.order);
+ const selected=priorities.slice(0,Math.max(2,priorities.filter(p=>p.critical).length));
+
+ const strengths=[];
+ for(const practice of P_LIST){
+  const code=practice.code,linked=PROFILE_V45_LINKS[code]||[];
+  const favorable=linked.filter(c=>input.branches[c]==='favorable');
+  if(linked.some(c=>profileV45NeedsClarification(input,c))||
+   (input.P.done&&['partial','no'].includes(input.P.answers[code])))continue;
+  const confirmed=input.P.done&&input.P.answers[code]==='full';
+  if(!confirmed&&!favorable.length)continue;
+  const fragments=[];
+  for(const [source,audience] of [['E','працівників'],['L','керівників команд']]){
+   const codes=favorable.filter(c=>c[0]===source);
+   if(codes.length)fragments.push('Сприятливі відповіді '+audience+' стосуються таких тем: '+labels(codes)+'.');
+  }
+  if(confirmed)fragments.push('За чекапом компанії впроваджено практику '+labels([code])+'.');
+  strengths.push({support:new Set(favorable.map(c=>c[0])).size+Number(confirmed),text:fragments.join(' ')});
+ }
+ for(const item of SURVEY_ITEMS){
+  if(input.branches[item.code]!=='favorable'||profileV45NeedsClarification(input,item.code))continue;
+  const related=Object.entries(PROFILE_V45_LINKS).filter(([,linked])=>linked.includes(item.code));
+  if(related.some(([practice])=>input.P.done&&['no','partial'].includes(input.P.answers[practice])))continue;
+  const audience=item.source==='E'?'працівників':'керівників команд';
+  strengths.push({support:1,text:'Сприятливі відповіді '+audience+' стосуються теми '+labels([item.code])+'.'});
+ }
+ strengths.sort((a,b)=>b.support-a.support);
+ const hasValidResult=Object.values(input.branches).some(c=>['negative','partial','mixed','favorable'].includes(c))||
+  (input.P.done&&Object.values(input.P.answers).some(answer=>['full','no','partial'].includes(answer)));
+ return {strengths:strengths.slice(0,1).map(x=>x.text),signals:selected.map(p=>p.finding),
+  steps:barometerUnique(selected.flatMap(p=>p.steps)),hasValidResult};
+}
+
+const PROFILE_MODULES_HEADING='Детальні результати за модулями';
+function profileSummaryHtml(analysis,report=false){
+ const summary=profileSummaryModel(analysis),level=report?'h2':'h3',sub=report?'h3':'h4';
+ const parts=[
+  ['Сильні сторони',summary.strengths,'За доступними даними окрему сильну сторону не визначено.'],
+  ['Пріоритетні сигнали',summary.signals,'За доступними даними пріоритетних сигналів не виявлено.'],
+  ['Рекомендовані першочергові дії',summary.steps,'За доступними результатами окремих першочергових дій не визначено.']
+ ];
+ const body=summary.hasValidResult?parts.map(([title,items,empty])=>
+  '<div class="profile-summary-part"><'+sub+'>'+title+'</'+sub+'>'+(profileV45List(items)||'<p>'+empty+'</p>')+'</div>').join(''):
+  '<p>Для узагальнення бракує застосовних відповідей або підтверджених даних про практики. Деталі щодо джерел наведено біля карти.</p>';
+ return '<section class="profile-executive-summary"><'+level+'>Ключові висновки та рекомендації</'+level+'>'+body+'</section>';
+}
+const PROFILE_SUMMARY_CSS=`
+.profile-executive-summary{margin:18px 0 24px;padding:18px 20px;border:1px solid #ddd8d0;border-radius:16px;background:#fff}
+.profile-executive-summary>h2,.profile-executive-summary>h3{margin:0 0 12px}
+.profile-summary-part{margin:10px 0;break-inside:avoid}
+.profile-summary-part:last-child{margin-bottom:0}
+.profile-summary-part h3,.profile-summary-part h4{margin:0 0 4px}
+.profile-summary-part p,.profile-summary-part ul{margin:0}
+.profile-summary-part ul{padding-left:20px}
+.profile-summary-part li+li{margin-top:5px}
+.profile-results-heading{margin:0 0 12px}
+@media print{.profile-executive-summary>h2,.profile-results-heading{break-after:avoid}}
+`;
+if(document.createElement&&document.head){
+ const style=document.createElement('style');
+ style.textContent=PROFILE_SUMMARY_CSS;
+ document.head.appendChild(style);
+}
+
 
 render();
 

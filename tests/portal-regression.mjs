@@ -41,7 +41,7 @@ function loadLocalPortal(){
       fmtPct,weatherStatus,boundaryFlag,mapStatusBadge,weatherMapHtml,managementSignal,comboTemplate,hasWeakSituationalPractice,selectedActions,attentionAspects,actualResultModel,buildReportHtml,planXlsxBytes,
       normalizeResearch,safeResearchClone,validateBackupResearch,currentPlan,planRows,canDashboard,load,save,STORE,
       barometerRuntimeInput,barometerSemanticInterpretation,barometerStateForCodes,barometerSemanticModuleMarkup,barometerSemanticActionCards,barometerV2AspectsMarkup,
-      validateEnvironmentValues,validatePeriodDates,
+      validateEnvironmentValues,validatePeriodDates,profileSummaryModel,
       setState(value){S=value},getState(){return S},render,studyProgress,
     };
   `;
@@ -163,7 +163,7 @@ test('a complete 2,400-response route produces seven results, a report, and an X
   assert.equal(results.length,7);
   assert.ok(results.every(item=>item.e==='Ясно'&&item.l==='Ясно'&&item.p==='Ясно'));
   const report=portal.api.buildReportHtml(environment);
-  assert.match(report,/Ключові результати за модулями/);
+  assert.match(report,/Детальні результати за модулями/);
   assert.doesNotMatch(report,/Що уточнити/);
   assert.match(report,/узгоджуються на сприятливому рівні/);
   assert.match(report,/<th[^>]*>Організаційний чекап<\/th>/);
@@ -1304,4 +1304,64 @@ test('F07 rejects unmarked, short, changed and coded truncated E20 headings',()=
     const parsed=checkTruncatedE20Export(heading);
     assert.ok(parsed.errors.some(error=>error.startsWith(expectedError)),label+' unexpectedly accepted: '+parsed.errors.join('; '));
   }
+});
+
+test('executive summary follows the results guide and precedes the detailed modules in both views',()=>{
+  const {environment}=setSurveyIssueScenario('E26');
+  portal.api.render();
+  const report=portal.api.buildReportHtml(environment);
+  const texts=['Ключові висновки та рекомендації','Сильні сторони','Пріоритетні сигнали',
+    'Рекомендовані першочергові дії','Детальні результати за модулями','matrix-1'];
+  for(const [html,opening] of [[portal.app.innerHTML,'Як читати результати'],[report,'Карта організаційної погоди']]){
+    let offset=html.lastIndexOf(opening);
+    assert.ok(offset>=0);
+    for(const text of texts){
+      const next=html.indexOf(text,offset+1);
+      assert.ok(next>offset,text);
+      offset=next;
+    }
+  }
+  const block=html=>html.match(/<section class="profile-executive-summary">([\s\S]*?)<\/section>/)[1];
+  assert.equal(block(portal.app.innerHTML).replaceAll('h4','h3').replace(/^<h3>(.*?)<\/h3>/,'<h2>$1</h2>'),block(report));
+  assert.doesNotMatch(block(report),/На що звернути увагу/);
+});
+
+test('related findings across modules use one executive priority and distinct first actions',()=>{
+  setRuntimeScenario({eOverrides:{E09:1,E26:1,E28:1},pOverrides:{P31:'no',P32:'partial'}});
+  const analysis=portal.api.barometerSemanticInterpretation();
+  const summary=portal.api.profileSummaryModel(analysis);
+  assert.equal(summary.signals.length,1);
+  assert.match(summary.signals[0],/навантаження/i);
+  assert.match(summary.signals[0],/За чекапом компанії/);
+  assert.ok(analysis.actions.some(a=>a.basis_codes.includes('E09')&&a.basis_codes.includes('E26')));
+  assert.ok(summary.steps.length>=2);
+  const detailSteps=new Set(analysis.actions.flatMap(a=>a.steps));
+  assert.ok(summary.steps.every(step=>!detailSteps.has(step)));
+});
+
+test('an unfavorable survey result and linked favorable checkup are described as a discrepancy',()=>{
+  setSurveyIssueScenario('E26');
+  const summary=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
+  assert.match(summary.signals[0],/Несприятливі відповіді працівників.*Водночас у чекапі/);
+  assert.ok(summary.steps.some(step=>step.startsWith('Перевірити в цьому робочому середовищі')));
+});
+
+test('a critical missing practice is prioritized in a checkup-only summary',()=>{
+  setRuntimeScenario({eCount:20,lCount:10,pOverrides:{P02:'partial',P31:'no'}});
+  portal.api.getState().env=null;
+  const summary=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
+  assert.match(summary.signals[0],/навантаження/i);
+  assert.ok(summary.signals.every(signal=>!/відповіді працівників|відповіді керівників/.test(signal)));
+  assert.match(summary.strengths[0],/^За чекапом компанії/);
+});
+
+test('an all-clear summary and insufficient-data summary remain distinct',()=>{
+  setRuntimeScenario({});
+  const clear=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation());
+  assert.ok(clear.hasValidResult&&clear.strengths.length&&!clear.signals.length&&!clear.steps.length);
+  const noEvidence=portal.api.profileSummaryModel(portal.api.barometerSemanticInterpretation({
+    E:{eligible:false},L:{eligible:false},P:{done:true,answers:Object.fromEntries(portal.api.P_LIST.map(item=>[item.code,'insufficient']))}
+  }));
+  assert.equal(noEvidence.hasValidResult,false);
+  assert.equal(noEvidence.signals.length,0);
 });
