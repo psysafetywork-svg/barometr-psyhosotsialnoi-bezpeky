@@ -4438,12 +4438,21 @@ function profileSummaryModel(analysis,rows=[]){
    return name!=='P'&&input.branches[code]==='negative'&&input[name].qualityModules?.[mid]?.status==='Буря';
   });
   const discrepancy=checkupSources.size>0;
+  const workloadMismatch=action?.id==='M6-A1'&&input.P.done&&
+   ['E09','E26'].every(code=>survey.includes(code)&&input.branches[code]==='negative')&&
+   ['P07','P12','P31'].every(code=>input.P.answers[code]==='full');
+  const workloadSignals=workloadMismatch?['E09','E26']:[];
+  if(workloadMismatch&&survey.includes('E22')&&input.branches.E22==='negative')workloadSignals.push('E22');
   const finding=[];
+  if(workloadMismatch){
+   finding.push('Працівники повідомляють, що поточне навантаження не завжди враховують, коли визначають завдання або строки, а звичний обсяг роботи не завжди вміщується в робочий час.');
+   if(workloadSignals.includes('E22'))finding.push('Також є сигнал про обмежену гнучкість робочого часу й темпу там, де її допускає характер роботи.');
+  }
   if(safety)finding.push('Першочергової уваги потребує сигнал про можливу неприйнятну поведінку на роботі за відповідями працівників.');
   const favorableFindings=[];
   for(const [source,audience] of [['E','працівників'],['L','керівників команд']]){
    const topics=survey.filter(c=>c[0]===source&&(!safety||c!=='E31'));
-   const negative=topics.filter(c=>input.branches[c]==='negative');
+   const negative=topics.filter(c=>input.branches[c]==='negative'&&!workloadSignals.includes(c));
    const partial=topics.filter(c=>input.branches[c]==='partial');
    const favorable=positiveSurvey.filter(c=>c[0]===source&&!codes.includes(c));
    if(negative.length){
@@ -4474,12 +4483,16 @@ function profileSummaryModel(analysis,rows=[]){
   for(const [i,positive] of favorableFindings.entries()){
    finding.push(i===0&&finding.length?'Водночас '+positive:positive[0].toLocaleUpperCase('uk')+positive.slice(1));
   }
-  const confirmedPractices=full.map(([code])=>code).slice(0,2);
+  const confirmedPractices=full.map(([code,linked])=>({code,linked})).filter(({linked})=>
+   !workloadMismatch||linked.some(code=>survey.includes(code)&&!workloadSignals.includes(code)&&profileV45Problem(input,code)))
+   .map(({code})=>code).slice(0,2);
+  if(workloadMismatch)finding.push('За організаційним чекапом компанія відстежує навантаження і реагує на перевантаження.');
   if(confirmedPractices.length)finding.push(confirmedPractices.length===1&&confirmedPractices[0]==='P31'?
    'В організаційному чекапі компанія зазначила, що відстежує навантаження і реагує на перевантаження. Варто перевірити, чи спрацьовує цей порядок у роботі команд.':
    'В організаційному чекапі компанія зазначила, що впровадила заходи, щоб '+practiceVerbs(confirmedPractices)+'.');
 
   const steps=[];
+  if(workloadMismatch)steps.push('На недавніх прикладах перевірити, як нові завдання додавали до вже погодженої роботи. Якщо обсяг перевищує можливості команди, погодити, що відкласти, скоротити або перерозподілити та чи потрібно змінити строки або додати ресурси.');
   const reviewReporting=action?.id==='M3-A3'&&input.P.done&&input.P.answers.P15==='full';
   const otherConfirmed=reviewReporting?confirmedPractices.filter(code=>!['P15','P16'].includes(code)):confirmedPractices;
   if(reviewReporting)steps.push(PROFILE_HARASSMENT_REVIEW);
@@ -4491,7 +4504,7 @@ function profileSummaryModel(analysis,rows=[]){
   const isSurveyClarification=survey.length&&!practices.length&&survey.every(c=>input.branches[c]!=='negative');
   if(action&&(critical||!full.length||missing.length||partial.length)&&!isSurveyClarification){
    if(action.id==='M6-A1'&&survey.some(c=>['E26','E27','E28'].includes(c)&&input.branches[c]==='negative')){
-    if(input.branches.E26==='negative'&&survey.includes('E26'))steps.push('Зіставити обсяг завдань із часом і ресурсами команди та узгодити, що скоротити, відкласти або перерозподілити.');
+    if(!workloadMismatch&&input.branches.E26==='negative'&&survey.includes('E26'))steps.push('Зіставити обсяг завдань із часом і ресурсами команди та узгодити, що скоротити, відкласти або перерозподілити.');
     if(survey.includes('E27')&&input.branches.E27==='negative')steps.push('З’ясувати, що заважає працівникам користуватися перервами, та усунути виявлені перешкоди.');
     if(survey.includes('E28')&&input.branches.E28==='negative')steps.push('З’ясувати, які робочі ситуації потребують відповідей поза робочим часом, і погодити, у яких випадках це справді необхідно.');
    }

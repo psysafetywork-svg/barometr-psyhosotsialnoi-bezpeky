@@ -1311,6 +1311,30 @@ test('profile map and item tables cover all 64 weather combinations in every mod
   }
 });
 
+test('profile summary pairs related workload signals with a concrete first action',()=>{
+  const finding='Працівники повідомляють, що поточне навантаження не завжди враховують, коли визначають завдання або строки, а звичний обсяг роботи не завжди вміщується в робочий час.';
+  const action='На недавніх прикладах перевірити, як нові завдання додавали до вже погодженої роботи. Якщо обсяг перевищує можливості команди, погодити, що відкласти, скоротити або перерозподілити та чи потрібно змінити строки або додати ресурси.';
+  const flexibility='Також є сигнал про обмежену гнучкість робочого часу й темпу там, де її допускає характер роботи.';
+  for(const [eOverrides,pOverrides,hasFinding,hasFlexibility] of [
+    [{E09:1,E26:1},{},true,false],
+    [{E09:1,E22:1,E26:1},{},true,true],
+    [{E09:1,E22:1,E26:1},{P31:'partial'},false,false],
+    [{E09:1,E22:1},{},false,false],
+    [{E22:1,E26:1},{},false,false],
+  ]){
+    const {environment}=setRuntimeScenario({eOverrides,pOverrides});
+    portal.api.render();
+    for(const html of [portal.app.innerHTML,portal.api.buildReportHtml(environment)]){
+      const summary=html.slice(html.indexOf('class="profile-executive-summary"'),html.indexOf('Детальні результати за модулями',html.indexOf('class="profile-executive-summary"')));
+      assert.ok(summary.length>0);
+      assert.equal(summary.includes(finding),hasFinding);
+      assert.equal(summary.includes(action),hasFinding);
+      assert.equal(summary.includes(flexibility),hasFlexibility);
+      if(hasFinding)assert.ok(!summary.includes('Перевірити на робочих прикладах, як у цьому середовищі на практиці вдається встановлювати спільні вимоги'));
+    }
+  }
+});
+
 test('profile export respects source availability, item privacy, plan period and environment',()=>{
   for(const [e,l,groups] of [[19,9,1],[20,9,2],[19,10,2],[20,10,3],[20,19,3],[20,20,3]]){
     const {environment}=setRuntimeScenario({eCount:e,lCount:l,eOverrides:{E16:1},pOverrides:{P19:'no'}});
