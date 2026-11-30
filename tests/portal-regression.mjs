@@ -1302,7 +1302,9 @@ test('profile map and item tables cover all 64 weather combinations in every mod
         assert.equal((report.match(/class="pf-items"/g)||[]).length,21);
         assert.equal((report.match(/class="pf-status pf-status-/g)||[]).length,21);
         assert.equal((report.match(/class="pf-module module-card/g)||[]).length,7);
-        assert.ok(report.indexOf('Умови повторного опитування')>report.indexOf('id="matrix-7"'));
+        assert.equal((report.match(/class="pf-card pf-followup"/g)||[]).length,1);
+        assert.ok(report.indexOf('Повторне опитування й організаційний чекап')>report.indexOf('id="matrix-7"'));
+        assert.match(report,/через 6–12 місяців після внесення організаційних змін/);
         for(const code of ['E01','E35','L01','L21','P01','P42'])assert.ok(report.includes('>'+code+'<')||report.includes('>'+code+' '));
       }
     }
@@ -1326,7 +1328,9 @@ test('profile export respects source availability, item privacy, plan period and
     assert.ok(!portal.api.buildReportHtml(environment).includes('>Додано до плану</span>'));
     const checkup=portal.api.buildReportHtml({scope:'company',id:null,name:'Компанія'});
     assert.equal((checkup.match(/class="pf-items"/g)||[]).length,7);
-    assert.ok(!checkup.includes('Умови повторного опитування'));
+    assert.equal((checkup.match(/class="pf-card pf-followup"/g)||[]).length,1);
+    assert.match(checkup,/<h3>Повторний організаційний чекап<\/h3>/);
+    assert.ok(!checkup.includes('Проведіть анонімне опитування за тими самими анкетами'));
     assert.equal(state.env,environment.id);
   }
 });
