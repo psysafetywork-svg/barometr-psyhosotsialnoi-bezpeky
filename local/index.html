@@ -4381,6 +4381,7 @@ const PROFILE_SUMMARY_PRACTICE={
 
 const PROFILE_CHECKUP_CONFIRMATION={
  P08:{
+  summary:'У організаційному чекапі бракує даних про те, як компанія перевіряє, чи мають керівники команд достатньо часу, інформації, повноважень і ресурсів для роботи та чи вчасно вирішуються питання, які вони мають передати на вищий рівень.',
   question:'компанія перевіряє, чи вистачає керівникам команд часу, інформації, повноважень і засобів для організації роботи та реагування на проблеми, і чи вчасно вирішує питання за межами їхніх повноважень',
   step:'З’ясувати у відповідальних осіб, як компанія перевіряє, чи мають керівники час та інформацію для організації роботи, потрібні повноваження й засоби, як-от доступ до робочих даних, інструментів або підтримки інших підрозділів. На останньому робочому прикладі перевірити, кому керівник передав питання, яке не міг вирішити самостійно, і коли отримав рішення.'
  },
@@ -4604,8 +4605,8 @@ function profileSummaryDataGaps(input,company){
  }else{
   const unknown=P_LIST.filter(({code})=>!['full','partial','no'].includes(input.P.answers[code]));
   for(const {code} of unknown.slice(0,2)){
-   const {question,step}=profileCheckupConfirmation(code);
-   gaps.push({finding:'За організаційним чекапом бракує підтверджень, що '+question+'.',step});
+   const {question,step,summary}=profileCheckupConfirmation(code);
+   gaps.push(summary?{finding:summary}:{finding:'За організаційним чекапом бракує підтверджень, що '+question+'.',step});
   }
   if(unknown.length>2){
    gaps.push({
