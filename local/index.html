@@ -3807,10 +3807,21 @@ function profileV45ModuleHtml(row,mod,interactive=false){
 barometerSemanticModuleMarkup=function(row){return profileV45ModuleHtml(row,profileV45Analysis().modules[row.m],true)};
 matrixModule=function(row){return barometerSemanticModuleMarkup(row)};
 barometerReportModules=function(analysis,rows){return (analysis.input.E.eligible||analysis.input.L.eligible?profileV45SharedRules(false):'')+rows.map(row=>profileV45ModuleHtml(row,analysis.modules[row.m])).join('')};
+const PROFILE_REPORT_MAP_CSS=`
+.report-weather-map > h2{margin:0 0 8px}
+.report-weather-map > p.profile-source-note{margin:2px 0}
+.report-weather-map > p.report-map-checkup-note{margin-top:8px}
+.report-weather-map > table{margin-top:10px}
+.report-map-participation,.report-map-guide{background:#f4f1e9;border-left:3px solid #c88a36;border-radius:0 8px 8px 0;padding:10px 12px}
+.report-map-participation{margin:8px 0}
+.report-map-guide{margin:12px 0;font-size:.92em}
+.report-map-participation h3,.report-map-guide h2{font-size:1.05em;margin:0 0 6px;break-after:avoid}
+.report-map-participation p,.report-map-guide p{margin:6px 0 0;orphans:2;widows:2}
+`;
 const profileV45PreviousReport=buildReportHtml;
 buildReportHtml=function(eobj){
  let report=profileV45PreviousReport(eobj);
- report=report.replace('</style>','\n'+PROFILE_V45_FONT_CSS+'\n'+PROFILE_V45_CSS+'\n'+PROFILE_V45_REPORT_CSS+'\n'+PROFILE_SUMMARY_CSS+'</style>');
+ report=report.replace('</style>','\n'+PROFILE_V45_FONT_CSS+'\n'+PROFILE_V45_CSS+'\n'+PROFILE_V45_REPORT_CSS+'\n'+PROFILE_SUMMARY_CSS+'\n'+PROFILE_REPORT_MAP_CSS+'</style>');
  return profileV45Icons(report).replace(/[—–]/g,'-');
 };
 // The module view and exported document use the same local fonts and semantic result.
@@ -3846,9 +3857,8 @@ function profileV45SourceNotes(eobj,report=false){
  const sources=profileV45SourceState(eobj),company=eobj?.scope==='company';
  if(company)return ['Показано стан організаційних практик компанії за завершеним чекапом. Досвід працівників і керівників у цьому перегляді не оцінюється.'];
  const notes=[];
- if(report&&sources.P.kind==='available')notes.push('Організаційний чекап відображає стан практик на рівні компанії.');
  if(sources.P.kind==='unfinished')notes.push('Організаційний чекап не завершено.');
- if(!report&&getSurveyResults(eobj)){
+ if(getSurveyResults(eobj)){
   notes.push(surveyParticipationText('Участь в опитуванні працівників',sources.E.total,eobj.invitedTotal));
   const managerParticipation=surveyParticipationText('Участь керівників із прямими підлеглими',sources.L.total,eobj.invitedManagers);
   const managerStatusNote=sources.L.kind!=='available'&&(sources.L.total>0||eobj.invitedManagers!==0)
@@ -3882,17 +3892,18 @@ actualResultModel=function(){
  const state=profileV45SourceState();
  return profileV45ResultModel().map(row=>({...row,e:state.E.kind==='absent'?null:row.e,l:state.L.kind==='absent'?null:row.l}));
 };
-function profileResultsGuide(){
-  return `<details class="notice results-guide">
-    <summary>Як читати результати</summary>
-    <div class="results-guide-content">
+function profileResultsGuide(report=false){
+  const content=`<div class="results-guide-content">
       <p>Результати опитувань працівників і керівників та організаційного чекапу показано окремо. Статус модуля підказує, що варто уточнити і де можуть знадобитися організаційні зміни.</p>
       <p><strong>Опитування працівників і керівників.</strong> Відсоток біля статусу не означає частку респондентів і не відображає рівень психосоціальної безпеки. Він показує середню частку відповідей на твердження модуля. Наприклад, «80% сприятливих» означає, що в анкетах у середньому 80% відповідей на твердження модуля сприятливі. Біля «Ясно» показано частку сприятливих відповідей, коли їх щонайменше 75%, а несприятливих менше 15%. Біля «Бурі» показано частку несприятливих відповідей, коли їх 30% чи більше. Біля «Хмарно» показано частку несприятливих, коли їх щонайменше 15%, але менше 30%. Якщо несприятливих менше 15%, показано частку нейтральних відповідей («Частково погоджуюся, частково ні»). Якщо середні показники модуля відповідають умовам «Ясно», але відповіді на окреме твердження вказують на проблему, карта показує «Хмарно» з підписом «є проблемний аспект». У розділі «Інтерпретація» можна уточнити, якого твердження це стосується. «Туман» означає, що для висновку за модулем бракує даних, хоча анкет у групі достатньо. Так буває, коли більш ніж у половині анкет для більшості тверджень модуля обрано варіант «Не стосується моєї роботи».</p>
       <p><strong>Організаційний чекап.</strong> «Ясно» означає, що всі практики модуля реалізовано повністю. «Буря (є суттєва прогалина)» означає, що не реалізовано принаймні дві будь-які практики модуля або хоча б одну критичну практику, яка забезпечує базовий захист від психосоціальних ризиків. «Хмарно (є окремі прогалини)» означає, що суттєвої прогалини не виявлено, але деякі практики реалізовано частково, одну некритичну не реалізовано або для однієї чи двох практик обрано варіант «Недостатньо підтверджених даних для оцінювання». Якщо варіант «Недостатньо підтверджених даних для оцінювання» обрано для трьох або більше практик модуля, карта показує «Туман». Якщо водночас виявлено суттєву прогалину, карта показує «Бурю».</p>
-    </div>
+    </div>`;
+  if(report)return `<section class="report-map-guide"><h2>Як читати результати</h2>${content}</section>`;
+  return `<details class="notice results-guide">
+    <summary>Як читати результати</summary>${content}
   </details>`;
 }
-function profileLowParticipationNote(eobj,surveyResults){
+function profileLowParticipationNote(eobj,surveyResults,report=false){
  const lowGroups=[
   {name:'працівників',total:surveyResults?.e?.totalResponses,invited:eobj?.invitedTotal},
   {name:'керівників',total:surveyResults?.l?.totalResponses,invited:eobj?.invitedManagers},
@@ -3915,13 +3926,15 @@ function profileLowParticipationNote(eobj,surveyResults){
  }else{
   guidance='Щоб краще зрозуміти результати, запросіть працівників із різних команд або робочих змін до добровільних фокус-груп. Проводьте їх без присутності безпосередніх керівників і доручіть модерацію фахівцю, якому працівники довіряють і який не підпорядковується керівництву робочого середовища, що оцінюється. Для чутливих тем або якщо працівники побоюються наслідків за відвертість, запропонуйте окремий анонімний канал. З’ясуйте, у яких робочих ситуаціях виникають виявлені проблеми та що могло завадити участі в опитуванні. Підсумовуйте висновки без деталей, за якими можна впізнати учасників.';
  }
- return `<details class="profile-source-note profile-low-participation-note"><summary>Що робити за низької участі ${groupNames}</summary><p>${context} ${guidance}</p></details>`;
+ const title=`Що робити за низької участі ${groupNames}`;
+ const content=`<p>${context} ${guidance}</p>`;
+ if(report)return `<div class="report-map-participation"><h3>${title}</h3>${content}</div>`;
+ return `<details class="profile-source-note profile-low-participation-note"><summary>${title}</summary>${content}</details>`;
 }
 function profileV45WeatherMap(rows,eobj,report=false){
  const sources=profileV45AvailableColumns(eobj),labels={E:'Працівники',L:'Керівники',P:'Організаційний чекап'},sr=getSurveyResults(eobj);
  const table='<table class="'+(report?'summary-table':'weather-table')+'"><thead><tr><th>Модуль</th>'+sources.map(s=>'<th>'+labels[s]+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr><td>'+row.m+'. '+h(M[row.m-1])+'</td>'+sources.map(s=>'<td>'+(row[s.toLowerCase()]==null?'<span class="data-quality">Недостатньо даних</span>':mapStatusBadge(row[s.toLowerCase()],s,row.m,sr))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
- const surveyNote=sources.some(s=>s!=='P')?'<p class="weather-map-note">Джерела показано окремо; їх не усереднюють. У дужках наведено частку відповідей, що пояснює статус. «Туман» за достатньої вибірки означає нестачу застосовних даних.</p><p class="weather-map-note">«Ясно»: щонайменше 75% сприятливих і менше 15% несприятливих відповідей. «Буря»: щонайменше 30% несприятливих відповідей. «Хмарно»: змішаний профіль відповідей або наявність окремого проблемного аспекту.</p>':'';
- const tag=report?'section':'div';return '<'+tag+' class="'+(report?'summary-card':'weather-map')+'"><h'+(report?'2':'3')+'>Карта організаційної погоди</h'+(report?'2':'3')+'>'+profileV45SourceNotes(eobj,report).map(t=>'<p class="profile-source-note">'+h(t)+'</p>').join('')+(report?'':profileLowParticipationNote(eobj,sr))+table+(report?surveyNote:'')+'</'+tag+'>'+(report||eobj?.scope==='company'?'':profileResultsGuide());
+ const tag=report?'section':'div';return '<'+tag+' class="'+(report?'summary-card report-weather-map':'weather-map')+'"><h'+(report?'2':'3')+'>Карта організаційної погоди</h'+(report?'2':'3')+'>'+profileV45SourceNotes(eobj,report).map(t=>'<p class="profile-source-note">'+h(t)+'</p>').join('')+profileLowParticipationNote(eobj,sr,report)+table+(report&&sources.includes('P')&&eobj?.scope!=='company'?'<p class="profile-source-note report-map-checkup-note">Організаційний чекап відображає стан практик на рівні компанії.</p>':'')+'</'+tag+'>'+(eobj?.scope==='company'?'':profileResultsGuide(report));
 }
 weatherMapHtml=profileV45WeatherMap;
 reportMapHtml=function(rows,eobj){return profileV45WeatherMap(rows,eobj,true)};
@@ -4094,6 +4107,8 @@ buildReportHtml=function(eobj){
   if(eobj?.scope==='company'){
    html=html.replace('<span>Робоче середовище</span>','<span>Рівень оцінювання</span>');
    html=html.replace(/<div class="legend">[\s\S]*?<\/div>/,'<div class="legend"><b>Як читати статуси чекапу.</b> «Ясно» означає повну реалізацію всіх шести практик модуля; «Хмарно» - часткову реалізацію або окремі прогалини; «Буря» - суттєві прогалини за чинними правилами чекапу; «Туман» - недостатність підтверджених даних. Сприятливий чекап сам по собі не підтверджує сприятливий досвід працівників.</div>');
+  }else {
+   html=html.replace(/<div class="legend">[\s\S]*?<\/div>/,'');
   }
   return html;
  }finally{S.env=previous}
