@@ -231,7 +231,7 @@ test('scenario B: a sufficiently answered problem item masks nominal Ясно',(
   assert.equal(item.unfavorable,100);
   assert.equal(module.status,'Хмарно');
   assert.equal(module.masked,true);
-  assert.match(portal.api.mapStatusBadge(module.status,'E',1,{e:result}),/☁ Хмарно \(є проблемний аспект\)/);
+  assert.match(portal.api.mapStatusBadge(module.status,'E',1,{e:result}),/☁ Хмарно \(Результат окремого твердження знизив статус\)/);
 });
 
 test('scenario C: two half-applicable problem items give 80/0/20 and Хмарно',()=>{
@@ -346,7 +346,7 @@ test('survey weather thresholds, badges and problem-item safeguard follow final 
   assert.match(cloudyNeutralBadge,/Хмарно \(24% нейтр\.\)/);
   assert.match(stormBadge,/Буря \(30% неспр\. відп\.\)/);
   assert.doesNotMatch(stormBadge,/\(\d+(?:[,.]\d+)?% сприятл\.\)/);
-  assert.match(maskedBadge,/Хмарно \(є проблемний аспект\)/);
+  assert.match(maskedBadge,/Хмарно \(Результат окремого твердження знизив статус\)/);
   assert.match(fogBadge,/Туман \(недостатньо даних\)/);
 
   const answers=()=>Object.fromEntries(portal.api.SURVEY_ITEMS.filter(item=>item.source==='E').map(item=>[item.code,5]));
@@ -378,12 +378,12 @@ test('survey weather thresholds, badges and problem-item safeguard follow final 
 
 test('participation labels follow the public calculator before display rounding for both survey groups',()=>{
   const {environment}=setRuntimeScenario();
-  environment.invitedTotal=4000;
-  environment.invitedManagers=3000;
-  environment.survey.results.l.totalResponses=2100;
+  environment.invitedTotal=5000;
+  environment.invitedManagers=2500;
+  environment.survey.results.l.totalResponses=1750;
   const groups=[
-    ['e','Участь в опитуванні працівників',4000],
-    ['l','Участь керівників із прямими підлеглими',3000],
+    ['e','Участь в опитуванні працівників',5000],
+    ['l','Участь керівників із прямими підлеглими',2500],
   ];
   for(const [source,label,invited] of groups){
     for(const [responded,level] of [
@@ -392,7 +392,8 @@ test('participation labels follow the public calculator before display rounding 
     ]){
       environment.survey.results[source].totalResponses=responded;
       const map=portal.api.weatherMapHtml([],environment);
-      const percentage=responded<invited*0.6?'50%':'70%';
+      const rate=responded/invited*100;
+      const percentage=rate.toLocaleString('uk-UA',{maximumFractionDigits:2})+'%';
       assert.ok(map.includes(`${label}: ${responded} із ${invited} запрошених (${percentage}, ${level} рівень участі).`));
       const group=source==='e'?'працівників':'керівників';
       assert.equal(map.includes(`<summary>Що робити за низької участі ${group}</summary>`),level==='низький');
@@ -813,7 +814,7 @@ test('semantic v2 insufficient E sample is excluded, not fog',()=>{const a=porta
 test('semantic v2 insufficient L sample is excluded, not fog',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({lEligible:false,e:{E01:'S'}}));assert.match(a.modules[1].dataNotes.join(' '),/Керівники: отримано 9 валідних анкет/)});
 test('semantic v2 source not measured is not favorable',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E05:'S'}})),m=a.modules[1];assert.ok(m.problemCodes.includes('E05'));const actions=m.actions.filter(x=>x.basis_codes.includes('E05'));assert.ok(actions.length>0);assert.ok(actions.every(x=>x.basis_codes.every(c=>!c.startsWith('L'))));});
 test('semantic v2 E20 alone does not trigger M4-A3',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E20:'S'}}));assert.ok(a.modules[4].problemCodes.includes('E20'));assert.ok(a.modules[4].sections.steps.some(x=>x.codes.includes('E20')));assert.ok(!a.actions.some(x=>x.id==='M4-A3'));});
-test('semantic v2 E31 recommends confidential reporting and optional anonymous clarification',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E31:'S'}})),m=a.modules[7];assert.ok(m.problemCodes.includes('E31'));assert.match(m.sections.steps.map(x=>x.text).join(' '),/За потреби анонімно уточнити/);assert.match(m.sections.steps.map(x=>x.text).join(' '),/конфіденційний канал.*процедуру реагування/);assert.ok(!a.actions.some(x=>['M3-A3','M4-A3','M7-A3'].includes(x.id)));});
+test('semantic v2 E31 recommends confidential reporting and optional anonymous clarification',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E31:'S'}})),m=a.modules[7];assert.ok(m.problemCodes.includes('E31'));assert.match(m.sections.steps.map(x=>x.text).join(' '),/За потреби анонімно уточнити/);assert.match(m.sections.steps.map(x=>x.text).join(' '),/конфіденційного каналу.*порядок розгляду звернень/);assert.ok(!a.actions.some(x=>['M3-A3','M4-A3','M7-A3'].includes(x.id)));});
 test('semantic v2 L16 alone produces narrow manager action',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({l:{L16:'S'}})),x=a.actions.find(x=>x.id==='M6-A1');assert.ok(x);assert.deepEqual(Array.from(x.basis_codes),['L16']);assert.match(x.title,/можливість реагувати/);assert.ok(x.steps.length>=3);assert.ok(x.steps.every(s=>!s.includes('оплати і преміювання')));});
 test('semantic v2 L21 alone produces narrow change-risk action',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({l:{L21:'S'}})),x=a.actions.find(x=>x.id==='M7-A2');assert.ok(x);assert.deepEqual(Array.from(x.basis_codes),['L21']);assert.match(x.title,/Залучати керівників/);assert.ok(x.steps.length>=3);assert.ok(x.steps.every(s=>!s.includes('оплати і преміювання')));});
 test('semantic v2 P40 requires confirmed applicability',()=>{const no=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P40:'G'},p40Applicable:false}));const clarify=no.actions.find(x=>x.id==='M7-A3');assert.ok(clarify);assert.match(clarify.title,/Уточнити ризик/);assert.equal(clarify.steps.length,1);assert.ok(no.modules[7].sections.steps.some(x=>x.units.includes('P40-CHECK')));const excluded=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P40:'G'},p40Known:true,p40Applicable:false}));assert.ok(!excluded.actions.some(x=>x.id==='M7-A3'));const yes=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P40:'G'},p40Applicable:true})),x=yes.actions.find(x=>x.id==='M7-A3');assert.ok(x);assert.match(x.title,/третіх осіб/);assert.deepEqual(Array.from(x.basis_codes),['P40']);});
@@ -1090,7 +1091,7 @@ test('study progress obeys production canDashboard even for insufficient sample'
   assert.equal(portal.api.canDashboard(p.envs[0]),true);
   const html=portal.api.studyProgress();progressButton(html,'dash','progress-0');
   assert.equal((progressStep(html,4).match(/data-a="dash"/g)||[]).length,1);
-  assert.match(progressStep(html,4),/Для зіставлення джерел/);
+  assert.match(progressStep(html,4),/Для профілю середовища завантажте відповіді та завершіть чекап компанії/);
 });
 test('study progress dashboard buttons select the requested environment',async()=>{
   const {html}=progressScenario({envCount:3,imported:3,done:true});

@@ -353,6 +353,16 @@ function fmtPct(v){
   const rounded=Math.round(Number(v)*10)/10;
   return (Number.isInteger(rounded)?String(rounded):rounded.toLocaleString('uk-UA',{minimumFractionDigits:1,maximumFractionDigits:1}))+'%'
 }
+function formatThresholdPercent(value,thresholds,minimumDigits=0,compare=threshold=>compareSurveyPercent(value,threshold)){
+  for(let digits=1;digits<=4;digits++){
+    const scale=10**digits,rounded=Math.round(value*scale)/scale;
+    const hiddenThreshold=thresholds.find(t=>rounded===t&&compare(t)!==0);
+    if(hiddenThreshold===undefined){
+      return rounded.toLocaleString('uk-UA',{minimumFractionDigits:minimumDigits,maximumFractionDigits:digits});
+    }
+    if(digits===4)return (compare(hiddenThreshold)<0?'‹':'›')+hiddenThreshold;
+  }
+}
 function todayISO(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`}
 function fmtDate(v){if(!v)return 'не вказано';const m=String(v).match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?`${m[3]}.${m[2]}.${m[1]}`:String(v)} function periodLabel(start,end){const months=['Січень','Лютий','Березень','Квітень','Травень','Червень','Липень','Серпень','Вересень','Жовтень','Листопад','Грудень'];const a=String(start||'').match(/^(\d{4})-(\d{2})-/),b=String(end||'').match(/^(\d{4})-(\d{2})-/);if(!a||!b)return `${fmtDate(start)} — ${fmtDate(end)}`;const ay=Number(a[1]),am=Number(a[2])-1,by=Number(b[1]),bm=Number(b[2])-1;if(ay===by&&am===bm)return `${months[am]} ${ay}`;if(ay===by)return `${months[am]}–${months[bm]} ${ay}`;return `${months[am]} ${ay} – ${months[bm]} ${by}`}
 function fmtDateTime(v){if(!v)return 'ще не створювалася';const d=new Date(v);return Number.isNaN(d.getTime())?'невідома':d.toLocaleString('uk-UA',{dateStyle:'short',timeStyle:'short'})}
@@ -415,7 +425,8 @@ function envCard(e){
     :!ready.manager
       ?`Аналіз відповідей керівників для цього робочого середовища поки неможливий: отримано ${ready.lN} валідних анкет із необхідних 10. Потрібно отримати ще щонайменше ${Math.max(0,10-ready.lN)} валідних відповідей.`
       :`Отримано ${ready.lN} валідних анкет. Доступні результати за модулями й окремими твердженнями.`;
-  return `<article class="env-card"><div class="env-top"><div><h3>${h(e.name)}</h3></div><span class="pill"><strong>${n} із 3 джерел готові до аналізу</strong></span></div><div class="progressbar"><i style="width:${n/3*100}%"></i></div><div class="source-grid"><div class="source-state"><strong>Працівники</strong><span class="${ready.employee?'state-ok':er?'state-warn':'state-muted'}">${h(etxt)}</span></div><div class="source-state"><strong>Керівники</strong><span class="${ready.manager?'state-ok':lr?'state-warn':'state-muted'}">${h(ltxt)}</span></div><div class="source-state"><strong>Організаційний чекап</strong><span class="${period().checkup.done?'state-ok':p.a?'state-warn':'state-muted'}">${period().checkup.done?'Завершено':p.a?`У процесі, ${p.mods} із 7 модулів завершено`:'Не розпочато'}</span></div></div><div class="card-actions no-print"><button class="btn secondary small" data-a="upload" data-id="${e.id}">${er?'Замінити дані опитування':'Завантажити дані опитування'}</button><button class="btn ghost small" data-a="checkup">${period().checkup.done?'Переглянути організаційний чекап':p.a?'Продовжити організаційний чекап':'Заповнити організаційний чекап'}</button>${n===3?`<button class="btn primary small" data-a="dash" data-id="${e.id}">Переглянути дашборд результатів</button>`:''}<button class="btn ghost small" data-a="edit-env" data-id="${e.id}">Редагувати</button></div></article>`
+  const totalInvited=e.invitedTotal??'ще невідомо',managerInvited=e.invitedManagers??'ще невідомо';
+  return `<article class="env-card"><div class="env-top"><div><h3>${h(e.name)}</h3><p class="small muted">Запрошені загалом: ${h(totalInvited)} · Керівники серед запрошених: ${h(managerInvited)}</p></div><span class="pill"><strong>${n} із 3 джерел готові до аналізу</strong></span></div><div class="progressbar"><i style="width:${n/3*100}%"></i></div><div class="source-grid"><div class="source-state"><strong>Працівники</strong><span class="${ready.employee?'state-ok':er?'state-warn':'state-muted'}">${h(etxt)}</span></div><div class="source-state"><strong>Керівники</strong><span class="${ready.manager?'state-ok':lr?'state-warn':'state-muted'}">${h(ltxt)}</span></div><div class="source-state"><strong>Організаційний чекап</strong><span class="${period().checkup.done?'state-ok':p.a?'state-warn':'state-muted'}">${period().checkup.done?'Завершено':p.a?`У процесі, ${p.mods} із 7 модулів завершено`:'Не розпочато'}</span></div></div><div class="card-actions no-print"><button class="btn secondary small" data-a="upload" data-id="${e.id}">${er?'Замінити дані опитування':'Завантажити дані опитування'}</button><button class="btn ghost small" data-a="checkup">${period().checkup.done?'Переглянути організаційний чекап':p.a?'Продовжити організаційний чекап':'Заповнити організаційний чекап'}</button>${n===3?`<button class="btn primary small" data-a="dash" data-id="${e.id}">Переглянути дашборд результатів</button>`:''}<button class="btn ghost small" data-a="edit-env" data-id="${e.id}">Редагувати</button></div></article>`
 }
 
 
@@ -440,10 +451,13 @@ function summary(){
     next
   };
 }
+const INVITATION_NUMBER_ERROR='Вкажіть ціле число від 0 або залиште поле порожнім.';
+const SURVEY_SAMPLE_HINT='Для окремого аналізу блоку працівників потрібно щонайменше 20 валідних анкет. Для блоку керівників потрібно щонайменше 10.';
+const REPORT_PDF_HINT='<p class="small muted report-download-hint">Щоб зберегти PDF, відкрийте завантажений HTML-файл і натисніть «Друк / Зберегти як PDF».</p>';
 function surveyInvitationFields(prefix,e){
-  return `<div class="field"><label for="${prefix}-invited-total">Скільки людей запросили до опитування?</label><input id="${prefix}-invited-total" type="number" min="0" step="1" value="${h(e?.invitedTotal??'')}"></div>
-    <div class="field"><label for="${prefix}-invited-managers">Скільки з них мають прямих підлеглих?</label><input id="${prefix}-invited-managers" type="number" min="0" step="1" value="${h(e?.invitedManagers??'')}"></div>
-    <p class="field full small muted" style="margin:0">Вкажіть кількість запрошених у цьому робочому середовищі за поточний період. До загальної кількості включіть і керівників. Якщо керівників не запрошували, введіть 0.</p>`;
+  return `<div class="field"><label for="${prefix}-invited-total">Скільки людей запросили до опитування?</label><input id="${prefix}-invited-total" type="number" min="0" step="1" data-survey-invitation aria-describedby="${prefix}-invitation-hint" value="${h(e?.invitedTotal??'')}"></div>
+    <div class="field"><label for="${prefix}-invited-managers">Скільки з них мають прямих підлеглих?</label><input id="${prefix}-invited-managers" type="number" min="0" step="1" data-survey-invitation aria-describedby="${prefix}-invitation-hint" value="${h(e?.invitedManagers??'')}"></div>
+    <p class="field full small muted" id="${prefix}-invitation-hint" style="margin:0">Порахуйте людей, яких запросили заповнити анкету для цього робочого середовища в поточному періоді. Кожну людину рахуйте один раз, навіть якщо надсилали нагадування. У першому полі вкажіть усіх запрошених, включно з керівниками. У другому вкажіть, скільки з них мають прямих підлеглих. Якщо число ще невідоме, залиште поле порожнім. Якщо керівників не запрошували, введіть 0.</p>`;
 }
 function readSurveyInvitations(prefix){
   const total=$('#'+prefix+'-invited-total'),managers=$('#'+prefix+'-invited-managers');
@@ -455,7 +469,7 @@ function readSurveyInvitations(prefix){
   return {invitedTotal,invitedManagers};
 }
 function validateSurveyInvitations(total,managers){
-  if([total,managers].some(n=>n!=null&&(!Number.isSafeInteger(n)||n<0)))return 'Вкажіть кількість запрошених цілим невід’ємним числом.';
+  if([total,managers].some(n=>n!=null&&(!Number.isSafeInteger(n)||n<0)))return INVITATION_NUMBER_ERROR;
   if(total!=null&&managers!=null&&managers>total)return 'Кількість запрошених керівників не може перевищувати загальну кількість запрошених.';
   return '';
 }
@@ -466,7 +480,7 @@ function firstEnvForm(){
     <div class="form-grid">
       <div class="field full"><label for="fen">Назва робочого середовища *</label><input id="fen" required placeholder="Наприклад, Центральний офіс"></div>
       ${surveyInvitationFields("first")}
-      <div class="field full"><div class="notice"><strong>Мінімальна вибірка для окремого аналізу</strong><br>Портал автоматично визначить кількість валідних анкет після завантаження результатів. Для аналізу потрібно щонайменше 20 валідних анкет працівників і 10 валідних анкет керівників.</div></div>
+      <div class="field full"><div class="notice"><strong>Мінімальна вибірка для окремого аналізу</strong><br>${SURVEY_SAMPLE_HINT}</div></div>
     </div>
     <div class="card-actions"><button class="btn primary" type="submit">Додати робоче середовище</button></div>
   </form>`;
@@ -494,7 +508,7 @@ function studyProgress(){
     ${step(1,'Налаштуйте дослідження','Компанія, період і робочі середовища.',configured?'Завершено':'У процесі',configured,`<div class="card-actions"><button class="btn ghost small" data-a="edit-research">Налаштування дослідження</button>${!total?'<button class="btn primary small" data-a="add-env">Додати перше середовище</button>':''}</div>`)}
     ${step(2,'Заповніть організаційний чекап','Оцініть організаційні практики компанії.',checkupStatus,checkupDone,`<div class="card-actions"><button class="btn ghost small" data-a="checkup">${checkupButton}</button></div>`)}
     ${step(3,'Завантажте дані опитування E/L','Імпортуйте окремий XLSX/CSV для кожного робочого середовища.',!total?'Ще недоступно':imported.length===total?'Завершено':imported.length?'У процесі':'Доступно',total>0&&imported.length===total,`<p>Завантажено дані для ${imported.length} із ${total} робочих середовищ.</p>${total?`<ul class="study-envs">${environments.map(e=>`<li><strong>${h(e.name)}</strong><span class="muted">${getSurveyResults(e)?'✓ Дані завантажено':'○ Дані ще не завантажено'}</span><button class="btn ghost small" data-a="upload" data-id="${h(e.id)}">${getSurveyResults(e)?'Замінити дані':'Завантажити XLSX/CSV'}</button></li>`).join('')}</ul>`:'<p class="muted">Спочатку додайте робоче середовище.</p>'}`)}
-    ${step(4,'Перегляньте результати та сформуйте PDF-звіт','Перегляньте чекап компанії або зіставлення доступних джерел для робочого середовища. За потреби збережіть звіт у PDF.',checkupDone?'Доступно':'Ще недоступно',false,`${checkupDone?'<p>Чекап компанії готовий до перегляду.</p>':''}<p>Результати зіставлення джерел доступні для ${ready.length} із ${total} робочих середовищ.</p><ul class="study-envs">${environments.map(e=>`<li><strong>${h(e.name)}</strong>${canDashboard(e)?`<button class="btn ghost small" data-a="dash" data-id="${h(e.id)}">Переглянути результати</button>`:'<span class="muted">Для зіставлення джерел додати опитування та завершити чекап.</span>'}</li>`).join('')}</ul>`)}
+    ${step(4,'Перегляньте результати та сформуйте PDF-звіт','Результати чекапу компанії можна переглянути окремо. Щоб відкрити профіль робочого середовища, завантажте відповіді та завершіть чекап компанії.',checkupDone?'Доступно':'Ще недоступно',false,`${checkupDone?'<p>Чекап компанії готовий до перегляду.</p>':''}<p>Результати зіставлення джерел доступні для ${ready.length} із ${total} робочих середовищ.</p><ul class="study-envs">${environments.map(e=>`<li><strong>${h(e.name)}</strong>${canDashboard(e)?`<button class="btn ghost small" data-a="dash" data-id="${h(e.id)}">Переглянути результати</button>`:'<span class="muted">Для профілю середовища завантажте відповіді та завершіть чекап компанії.</span>'}</li>`).join('')}</ul>`)}
     ${step(5,'Сформуйте План організаційних дій','Оберіть дії, визначте відповідальних, строки та критерії результату. За потреби збережіть План.',planCount?`У Плані: ${planCount} ${planCount%10===1&&planCount%100!==11?'дія':[2,3,4].includes(planCount%10)&&![12,13,14].includes(planCount%100)?'дії':'дій'}`:'Доступно',false,'<div class="card-actions"><button class="btn ghost small" data-a="plan">Перейти до Плану</button></div>')}
   </ol><p class="study-now"><strong>Зараз:</strong> ${h(now)}</p></section>`;
 }
@@ -783,11 +797,11 @@ function resultModel(){return S.demo?demoResultModel():actualResultModel()}
 function surveyStatusMetric(status,mr){
   if(!mr)return '';
   if(status==='Туман')return ' (недостатньо даних)';
-  if(status==='Хмарно'&&mr.masked)return ' (є проблемний аспект)';
-  if(status==='Ясно'&&Number.isFinite(mr.favorable))return ` (${fmtPct(mr.favorable)} сприятл.)`;
-  if(status==='Буря'&&Number.isFinite(mr.unfavorable))return ` (${fmtPct(mr.unfavorable)} неспр. відп.)`;
+  if(status==='Хмарно'&&mr.masked)return ' ('+WEATHER_VETO_LABEL+')';
+  if(status==='Ясно'&&Number.isFinite(mr.favorable))return ` (${formatThresholdPercent(mr.favorable,[75])}% сприятл.)`;
+  if(status==='Буря'&&Number.isFinite(mr.unfavorable))return ` (${formatThresholdPercent(mr.unfavorable,[15,30])}% неспр. відп.)`;
   if(status==='Хмарно'){
-    if(Number.isFinite(mr.unfavorable)&&compareSurveyPercent(mr.unfavorable,15)>=0)return ` (${fmtPct(mr.unfavorable)} неспр. відп.)`;
+    if(Number.isFinite(mr.unfavorable)&&compareSurveyPercent(mr.unfavorable,15)>=0)return ` (${formatThresholdPercent(mr.unfavorable,[15,30])}% неспр. відп.)`;
     if(Number.isFinite(mr.neutral))return ` (${fmtPct(mr.neutral)} нейтр.)`;
   }
   return ''
@@ -818,7 +832,7 @@ function dash(){
     <div class="hero-mini"><div><p class="eyebrow">Дашборд результатів</p>
       <h2>${h(S.r.company)}. <span>${h(e.name)}</span></h2>
       <div class="meta"><span class="pill">${h(period().label)}</span><span class="pill">${e.survey.e} відповідей працівників</span><span class="pill">${e.survey.l} відповідей керівників</span></div>
-    </div><div class="card-actions"><button class="btn ghost" data-a="home">Назад</button><button class="btn secondary" data-a="report">Завантажити звіт</button></div></div>
+    </div><div class="card-actions"><button class="btn ghost" data-a="home">Назад</button><button class="btn secondary" data-a="report">Завантажити звіт</button>${REPORT_PDF_HINT}</div></div>
 
 
     ${weatherMapHtml(rows,e)}
@@ -1453,7 +1467,7 @@ function modal(){
     <p>Буде видалено параметри дослідження, агреговані результати, організаційний чекап і План організаційних дій. Повернути їх можна буде лише з раніше завантаженої резервної копії.</p>
     <div class="modal-actions"><button class="btn ghost" data-a="close">Скасувати</button><button class="btn secondary" data-a="backup-download">Спочатку завантажити копію</button><button class="btn danger" data-a="confirm-delete">Видалити дані</button></div>
   </div></div>`;
-  if(m.t==='env')return `<div class="modal-backdrop"><div class="modal"><h3>${m.edit?'Редагувати робоче середовище':'Додати робоче середовище'}</h3><div class="form-grid"><div class="field full"><label for="en">Назва робочого середовища *</label><input id="en" value="${h(m.e?.name||'')}"></div>${surveyInvitationFields("environment",m.e)}<div class="field full"><div class="notice"><strong>Мінімальна вибірка для окремого аналізу</strong><br>Портал автоматично визначить кількість валідних анкет після завантаження результатів. Для аналізу потрібно щонайменше 20 валідних анкет працівників і 10 валідних анкет керівників.</div></div></div><div class="modal-actions"><button class="btn ghost" data-a="close">Скасувати</button><button class="btn primary" data-a="save-env">${m.edit?'Зберегти зміни':'Додати'}</button></div></div></div>`;
+  if(m.t==='env')return `<div class="modal-backdrop"><div class="modal"><h3>${m.edit?'Редагувати робоче середовище':'Додати робоче середовище'}</h3><div class="form-grid"><div class="field full"><label for="en">Назва робочого середовища *</label><input id="en" value="${h(m.e?.name||'')}"></div>${surveyInvitationFields("environment",m.e)}<div class="field full"><div class="notice"><strong>Мінімальна вибірка для окремого аналізу</strong><br>${SURVEY_SAMPLE_HINT}</div></div></div><div class="modal-actions"><button class="btn ghost" data-a="close">Скасувати</button><button class="btn primary" data-a="save-env">${m.edit?'Зберегти зміни':'Додати'}</button></div></div></div>`;
   if(m.t==='upload'){
     let body='';
     if(m.step===1){
@@ -1559,6 +1573,9 @@ function render(){
   $('#app').innerHTML=html+modal();
   growPlanTextareas();enhanceFormAccessibility()
 }
+document.addEventListener('invalid',e=>{
+  if(e.target.matches('[data-survey-invitation]'))e.target.setCustomValidity(INVITATION_NUMBER_ERROR);
+},true);
 document.addEventListener('submit',e=>{
   if(e.target.id==='first-env'){
     e.preventDefault();
@@ -1606,6 +1623,7 @@ document.addEventListener('change',e=>{
   updatePlanField(e)
 });
 document.addEventListener('input',e=>{
+  if(e.target.matches('[data-survey-invitation]'))e.target.setCustomValidity('');
   if(e.target.dataset.note&&S.screen==='checkup'){period().checkup.notes=period().checkup.notes||{};period().checkup.notes[e.target.dataset.note]=e.target.value;save()}
   updatePlanField(e);
   if(e.target.matches('textarea[data-autogrow="1"]')){
@@ -2669,7 +2687,7 @@ plan=function(){
     ?'<button class="btn secondary" data-a="export">Завантажити План Excel</button>'
     :'<button class="btn secondary" type="button" disabled title="План організаційних дій поки порожній">Завантажити План Excel</button>';
   const emptyPlanNote=hasPlan?'':'<p class="muted">План організаційних дій поки порожній. Додайте хоча б одну дію, щоб завантажити Excel.</p>';
-  const footer=`<section class="section plan-downloads"><div class="env-card"><div class="toolbar"><div><h3>Завантаження результатів</h3><p class="muted">Після перегляду та редагування Плану завантажте потрібні файли.</p>${emptyPlanNote}</div></div><div class="card-actions" style="align-items:end">${selector}${reportButton}${planButton}</div></div></section>`;
+  const footer=`<section class="section plan-downloads"><div class="env-card"><div class="toolbar"><div><h3>Завантаження результатів</h3><p class="muted">Після перегляду та редагування Плану завантажте потрібні файли.</p>${emptyPlanNote}</div></div><div class="card-actions" style="align-items:end">${selector}${reportButton}${planButton}</div>${period()?.checkup?.done?REPORT_PDF_HINT:""}</div></section>`;
   const pos=html.lastIndexOf('</div>');
   return pos>=0?html.slice(0,pos)+footer+html.slice(pos):html+footer
 };
@@ -3106,6 +3124,7 @@ function profileV45Input(raw){
 }
 function profileV45Problem(input,code){return ['negative','partial'].includes(input.branches[code])}
 // Method selection uses item meaning and available signals, never the weather alone.
+const PROFILE_HARASSMENT_REVIEW='Перевірити доступність конфіденційного каналу, порядок розгляду звернень і захист від негативних наслідків. Усунути підтверджені прогалини.';
 const PROFILE_HARASSMENT_PROCEDURE='Забезпечити конфіденційний канал для повідомлення про неприйнятну поведінку та дієву процедуру реагування.';
 const PROFILE_V45_SENSITIVE=['E06','E11','E12','E13','E14','E15','E20','E30','E31'];
 function profileV45NeedsClarification(input,code){return profileV45Problem(input,code)||(code==='E31'&&['favorable','mixed'].includes(input.branches.E31)&&input.E.metrics?.E31?.unfavorable>0)}
@@ -3382,7 +3401,10 @@ function profileV45BuildUnits(input,routes){
   }
   else if(code==='P18'){
    u=profileV45Unit(code,[...profileV45Copy(code,'Перший пункт рекомендованих дій '+(answer==='no'?'А':'Б')),...profileV45Copy(code,'Спільні наступні рекомендовані дії')],profileV45Copy(code,checksField));
-  }else if(code==='P40')u=profileV45CatalogueUnit(code,input.P.p40Applicable?'P40':'P40-CHECK',input.P.p40Applicable?'Рекомендовані дії '+(answer==='no'?'А':'Б'):PROFILE_V45_FIELDS.steps);
+  }else if(code==='P40'){
+   u=profileV45CatalogueUnit(code,input.P.p40Applicable?'P40':'P40-CHECK',input.P.p40Applicable?'Рекомендовані дії '+(answer==='no'?'А':'Б'):PROFILE_V45_FIELDS.steps);
+   if(input.P.p40Applicable)u.checks[0]='У підрозділах із підтвердженим ризиком діють погоджені заходи захисту від агресії, насильства й домагань з боку третіх осіб. Працівники знають, як припинити небезпечну взаємодію, отримати допомогу та повідомити про інцидент.';
+  }
   else if(['E06','E12','E17'].includes(code)){
    u=profileV45CatalogueUnit(code);
    if(b==='partial'){
@@ -3430,7 +3452,7 @@ function profileV45BuildUnits(input,routes){
  const e31=input.branches.E31,metric=input.E.metrics?.E31;
  if(['negative','partial'].includes(e31)||(metric&&metric.unfavorable>0&&['mixed','favorable'].includes(e31))){
   const u=profileV45Unit('E31',[
-   PROFILE_HARASSMENT_PROCEDURE,
+   input.P.done&&input.P.answers.P15==='full'?PROFILE_HARASSMENT_REVIEW:PROFILE_HARASSMENT_PROCEDURE,
    'У політиці щодо насильства й домагань на робочому місці визначити, куди працівники можуть звернутися конфіденційно, хто неупереджено розглядає звернення та як компанія захищає від тиску після повідомлення.',
    'За потреби анонімно уточнити, у яких робочих ситуаціях працівники стикаються з неприйнятною поведінкою та що заважає їм повідомляти про неї. Використати узагальнені відповіді, щоб удосконалити політику та процедуру реагування. Не запитувати імен чи деталей, за якими можна впізнати людину.'
   ],[
@@ -3629,7 +3651,7 @@ function profileV45Module(input,mid,units,actions,p12Scenario){
   else if(!input[source].eligible)notes.push(`${source==='E'?'Працівники':'Керівники'}: отримано ${input[source].total} валідних анкет; недостатня вибірка. Деталі тверджень цього джерела не інтерпретуються.`);
   else {const missing=survey.filter(x=>x.source===source&&input.branches[x.code]==='applicability');if(missing.length)notes.push(`За цими питаннями недостатньо застосовних даних для оцінювання: ${missing.map(x=>profileV45InlineLabel(x.code)).join('; ')}.`)}
  }
- if(survey.some(x=>input.branches[x.code]==='applicability'))notes.push('Перевірити, чи ці питання стосуються роботи цього середовища та чи зрозумілі їхні формулювання. Якщо питання застосовні, з’ясувати причину нестачі відповідей і за потреби повторити анонімне опитування. Висновки за цими питаннями робити лише після отримання достатніх даних. Якщо питання не стосуються роботи середовища, не робити за ними висновків.');
+
  if(input.P.done){
   const focus=practices.filter(p=>(p.code!=='P40'||input.P.p40Applicable)&&['no','partial'].includes(input.P.answers[p.code])&&!ownUnits.some(u=>u.codes.includes(p.code)&&u.attention.length));
   const partial=focus.filter(p=>input.P.answers[p.code]==='partial');
@@ -3640,14 +3662,23 @@ function profileV45Module(input,mid,units,actions,p12Scenario){
  const displayUnits=[...ownUnits.filter(u=>!u.method),...profileV45ClarificationUnits(input,{},mid)];
  // These approved attention clauses ask the same questions already preserved in the action steps.
  const attentionUnits=ownUnits.filter(u=>!(u.id==='E06'&&input.branches.E06==='negative')&&u.id!=='P12-S2:focus');
- const sections={alignment:barometerUnique(align),attention:barometerUnique([...attention,...profileV45Entries(attentionUnits,'attention').map(x=>x.text)]),steps:profileV45Entries(displayUnits,'steps'),checks:profileV45Entries(ownUnits,'checks',input)};
+ const attentionText=barometerUnique([...attention,...profileV45Entries(attentionUnits,'attention').map(x=>x.text)]);
+ const steps=profileV45Entries(displayUnits,'steps').map(entry=>{
+  if(!entry.units.some(unit=>unit.startsWith('clarify:')))return entry;
+  const repeated=attentionText.filter(text=>entry.text.includes(text));
+  if(!repeated.length)return entry;
+  let text=entry.text.replace(repeated[0],'Скористатися відповідними запитаннями з блоку «На що звернути увагу».');
+  for(const question of repeated.slice(1))text=text.replace(question,'');
+  return {...entry,text:text.replace(/ {2,}/g,' ').trim()};
+ });
+ const sections={alignment:barometerUnique(align),attention:attentionText,steps,checks:profileV45Entries(ownUnits,'checks',input)};
  if(mixed.length){
   const entry=text=>({text,codes:mixed.map(x=>x.code),units:['mixed-clarification'],route:null,kind:'completion'});
   sections.checks.push(entry('Зафіксувати, у яких робочих ситуаціях працівники або керівники описали труднощі. Для кожної підтвердженої перешкоди визначити, що змінити, хто за це відповідає та до якого строку.'));
   sections.checks.push(entry('Після впровадження змін перевірити їх виконання. У повторному анонімному опитуванні за тими самими твердженнями перевірити, чи зросла частка сприятливих відповідей і чи не збільшилася частка несприятливих.'));
  }
- if(checkupOnly&&practicesFull){sections.attention=['Перевіряти стійкість наявних практик під час змін у роботі.'];sections.checks=[{text:'У повторному організаційному чекапі підтверджено реалізацію практик. На робочих прикладах перевірено їх фактичне застосування.',codes:practices.map(p=>p.code),units:['practice-maintenance'],route:null,kind:'completion'}]}
- if(allFavorable){sections.attention=['Перевіряти стійкість наявних практик під час змін у роботі.'];sections.checks=[{text:profileV45Copy('G-REPEAT','Критерій В')[0],codes:survey.filter(x=>input.branches[x.code]==='favorable').map(x=>x.code),units:['G-REPEAT'],route:null}]}
+ if(checkupOnly&&practicesFull)sections.attention=[];
+ if(allFavorable)sections.attention=[];
  if(input.P.done&&practices.every(p=>['no','partial'].includes(input.P.answers[p.code]))){
   sections.checks.push({text:'У повторному організаційному чекапі перевірено реалізацію погоджених змін за всіма шістьма практиками та їх фактичне застосування '+(input.environmentId==null?'в компанії.':'в цьому робочому середовищі.'),codes:practices.map(p=>p.code),units:['practice-review'],route:null});
  }
@@ -3785,6 +3816,7 @@ const PROFILE_LAYOUT_CSS=`.pf-card,.pf-action,.pf-summary{border:1px solid #ddd9
 .pf-map th,.pf-map td,.pf-items td,.pf-items th{padding:5px 7px;border:0;border-bottom:1px solid #dedbd4;vertical-align:middle;overflow-wrap:break-word}
 .pf-map thead,.pf-items thead,.pf-module>h3{background:#edf0f0;color:#193751}.pf-module>h3{padding:8px;border-radius:8px}.pf-map small{display:block}
 .pf-chart{margin:3px 0;font-size:.88em;font-variant-numeric:tabular-nums}.pf-strip,.pf-values{display:flex;width:100%}.pf-strip{height:7px;background:#eaeced}.pf-strip i{min-width:0}.pf-values span{flex:1;text-align:center}.pf-color-0{background:#f2ce50}.pf-color-1{background:#a6adb4}.pf-color-2{background:#df616a}.pf-color-3{background:#e6e9ec}
+.report-download-hint{flex-basis:100%;margin:2px 0}.pf-item-denominator{display:block;font-size:.8em}
 .pf-key{display:inline-block;width:.82em;height:.82em;margin:0 4px 0 10px}.pf-alert{background:#fbecee}.pf-practice{width:100%;box-sizing:border-box}.pf-legend{font-size:.9em}.pf-module,.pf-summary{margin-block:14px}.pf-module th{text-align:left}
 @media(max-width:600px){.pf-action-cols{display:block}.pf-action-cols>div+div{border:0;padding:7px 0}.pf-map th,.pf-map td,.pf-items th,.pf-items td{padding:4px 2px}.pf-map,.pf-items{font-size:.83em}}
 @media print{@page{size:A4;margin:12mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pdf-toolbar{display:none}.pf-card,.pf-module,.pf-summary{break-inside:auto}.pf-action,.pf-items tr,.pf-map tr,.pf-summary li{break-inside:avoid}.pf-items thead,.pf-map thead{display:table-header-group}h2,h3,h4,h5{break-after:avoid}.pf-module{margin-top:12px}.pf-report{font-size:9pt}.pf-action-cols{display:grid}.pf-action-cols>div+div{border-left:1px solid #ddd9d0;padding-left:12px}}
@@ -3798,30 +3830,35 @@ const PROFILE_LAYOUT_CSS=`.pf-card,.pf-action,.pf-summary{border:1px solid #ddd9
  .pf-items{margin:6px 0}
  .report-map-guide{font-size:.94em}
  .pf-map small{font-weight:400}
+ .pf-followup,.pf-review{break-inside:avoid}
+ .pf-followup{padding:6px 10px;margin:4px 0}
+ .pf-followup h3{font-size:1em;margin:0 0 3px}
+ .pf-followup p{margin:2px 0;orphans:3;widows:3}
 }
 
 .pf-action-cols:has(>div:only-child){display:block}
 `;
+const WEATHER_VETO_LABEL='Результат окремого твердження знизив статус';
 const PROFILE_SOURCE_NAMES={E:'Працівники',L:'Керівники',P:'Організаційний чекап'};
 const PROFILE_PRACTICES=['full','partial','no','insufficient'];
 const PROFILE_PRACTICE_LABELS=['Повністю','Частково','Не реалізовано','Даних бракує'];
 const PROFILE_CATEGORIES=['Сприятливі','Нейтральні','Несприятливі'];
 const profileNumber=new Intl.NumberFormat('uk-UA',{minimumFractionDigits:1,maximumFractionDigits:1});
-function profileBar(values,labels,mode){
+function profileBar(values,labels,mode,thresholds){
  if(values.some(v=>!Number.isFinite(v)||v<0)||!values.some(v=>v>0))return '<span class="pf-fog">Даних бракує</span>';
- const captions=values.map(v=>mode==='percent'?profileNumber.format(v):String(v));
+ const captions=values.map((v,i)=>mode==='percent'?(thresholds?.[i]?.length?formatThresholdPercent(v,thresholds[i],1):profileNumber.format(v)):String(v));
  const description=captions.map((v,i)=>labels[i]+' – '+v+(mode==='percent'?'%':'')).join(', ');
  const strip='<div class="pf-strip">'+values.map((v,i)=>'<i class="pf-color-'+i+'" style="flex:'+v+'"></i>').join('')+'</div>';
  const all=mode==='practices'?values.indexOf(6):-1;
  const numbers=all>=0?['Усі 6 реалізовано повністю','Усі 6 реалізовано частково','Усі 6 не реалізовано','Для всіх 6 даних бракує'][all]:mode==='practices'?values.map((v,i)=>v?(i===3?'для '+v+' даних бракує':v+' '+['повністю','частково','не реалізовано'][i]):'').filter(Boolean).join(' · '):
-  '<div class="pf-values">'+captions.map(v=>'<span>'+v+'</span>').join('')+'</div>';
+  '<div class="pf-values">'+captions.map(v=>'<span>'+h(v)+'</span>').join('')+'</div>';
  return '<div class="pf-chart" role="img" aria-label="'+h(description)+'" title="'+h(description)+'">'+strip+numbers+'</div>';
 }
-function profileSurveyBar(result,counts=false){
+function profileSurveyBar(result,counts=false,thresholds){
  if(!result||result.status==='Туман'||result.adequate===false)return '<span class="pf-fog">Даних бракує</span>';
  const values=[result.favorable,result.neutral,result.unfavorable];
  if(counts&&(!Number.isInteger(result.applicable)||values.some(v=>!Number.isFinite(v))))return '<span class="pf-fog">Даних бракує</span>';
- return profileBar(counts?values.map(v=>Math.round(v*result.applicable/100)):values,PROFILE_CATEGORIES,counts?'count':'percent');
+ return profileBar(counts?values.map(v=>Math.round(v*result.applicable/100)):values,PROFILE_CATEGORIES,counts?'count':'percent',thresholds);
 }
 function profilePracticeState(code){return period()?.checkup?.answers?.[code]}
 function profileWeatherCell(row,source,sr){
@@ -3834,7 +3871,7 @@ function profileWeatherCell(row,source,sr){
   return badge+profileBar(PROFILE_PRACTICES.map(s=>answers.filter(a=>a===s).length),PROFILE_PRACTICE_LABELS,'practices');
  }
  const metric=sr?.[source.toLowerCase()]?.modules?.[row.m];
- return badge+(status==='Туман'?'<div class="pf-strip pf-color-3"></div><small>Даних бракує</small>':profileSurveyBar(metric))+(metric?.masked?'<small>Є проблемний аспект</small>':'');
+ return badge+(status==='Туман'?'<div class="pf-strip pf-color-3"></div><small>Даних бракує</small>':profileSurveyBar(metric,false,[[75],[],[15,30]]))+(status==='Хмарно'&&metric?.masked?'<small>'+WEATHER_VETO_LABEL+'</small>':'');
 }
 function profileItemTable(row,source,sr){
  const practice=source==='P',result=sr?.[source.toLowerCase()],counts=source==='L'&&result?.totalResponses<20;
@@ -3845,18 +3882,23 @@ function profileItemTable(row,source,sr){
   const critical=practice&&(CRITICAL_P.has(item.code)||(item.code==='P40'&&barometerRuntimeInput().P.p40Applicable));
   const flag=practice?row.p==='Буря'&&state==='no':metric?.adequate&&metric.status==='Буря';
   const value=practice?'<span class="pf-practice pf-status-'+(index<0?3:index)+'">'+PROFILE_PRACTICE_LABELS[index<0?3:index]+'</span>':profileSurveyBar(metric?.adequate&&result.detailAllowed!==false?metric:null,counts);
-  return '<tr'+(flag?' class="pf-alert"':'')+'><th scope="row">'+h(item.code)+(critical?' <b class="pf-critical">(К)</b>':'')+'</th><td>'+h(item.code==='P38'?P38_TEXT:item.text)+'</td><td>'+value+'</td></tr>';
+  const denominator=!practice&&metric?.adequate&&result.detailAllowed!==false&&metric.applicable<result.totalResponses
+   ?'<small class="pf-item-denominator">Застосовні відповіді: '+metric.applicable+' із '+result.totalResponses+'</small>':'';
+  return '<tr'+(flag?' class="pf-alert"':'')+'><th scope="row">'+h(item.code)+(critical?' <b class="pf-critical">(К)</b>':'')+'</th><td>'+h(item.code==='P38'?P38_TEXT:item.text)+'</td><td>'+value+denominator+'</td></tr>';
  }).join('');
  return '<table class="pf-items"><colgroup><col style="width:9%"><col><col style="width:23%"></colgroup><thead><tr><th colspan="3">'+PROFILE_SOURCE_NAMES[source]+' · '+label+'</th></tr></thead><tbody>'+rows+'</tbody></table>';
 }
 function profileDetailIntro(eobj){
+ const input=profileV45Input();
+ const applicability=Object.values(input.branches).includes('applicability')
+  ?'<p>Якщо в деталях модуля бракує застосовних відповідей, з’ясуйте, чи ці твердження стосуються роботи групи. Для застосовних тверджень уточніть причину нестачі відповідей і за потреби проведіть повторне анонімне опитування.</p>':'';
  const sr=getSurveyResults(eobj),counts=profileV45AvailableColumns(eobj).includes('L')&&sr.l.totalResponses<20;
- return '<aside class="pf-card"><h4>Як уточнювати результати</h4><p>Зіставте дані з недавнім робочим прикладом. Уточніть, кого охоплює практика та де виникають труднощі. За потреби зберіть анонімний або добровільний конфіденційний зворотний зв’язок. Узагальнюйте відповіді без імен і впізнаваних деталей та пояснюйте, хто матиме доступ до інформації.</p></aside>'+(counts?'<p>На загальній карті відсотки показують середні частки за модулем. У деталях для малої групи керівників наведено цілі числа, щоб було видно, скільки відповідей у кожній категорії.</p>':'');
+ return '<aside class="pf-card"><h4>Як уточнювати результати</h4><p>Зіставте дані з недавнім робочим прикладом. Уточніть, кого охоплює практика та де виникають труднощі. За потреби зберіть анонімний або добровільний конфіденційний зворотний зв’язок. Узагальнюйте відповіді без імен і впізнаваних деталей та пояснюйте, хто матиме доступ до інформації.</p>'+applicability+'</aside>'+(counts?'<p>На загальній карті відсотки показують середні частки за модулем. У деталях для малої групи керівників наведено цілі числа, щоб було видно, скільки відповідей у кожній категорії.</p>':'');
 }
 function profileFollowup(eobj){
  const sources=profileV45AvailableColumns(eobj);
- return (sources.some(s=>s!=='P')?'<section class="pf-card"><h3>Умови повторного опитування</h3><p>Власник дослідження визначає строк повторного опитування в плані заходів з урахуванням строків виконання заходів і часу, потрібного для оцінки їхніх результатів. Використайте ті самі твердження й забезпечте анонімність. Для перевірки заходу виберіть 1–2 пов’язані твердження. Наприклад, після перерозподілу завдань порівняйте частку сприятливих відповідей про навантаження до і після змін. Порівнюйте групи окремо за достатньої кількості відповідей і порівнюваних умов збору. Невеликі коливання часток тлумачте обережно з огляду на кількість і склад учасників та фактичне виконання заходів.</p></section>':'')+
- (sources.includes('P')?'<section class="pf-card"><h3>Повторний організаційний чекап</h3><p>Під час повторного чекапу оцініть усі шість практик модуля. Перевірте, які з погоджених змін впроваджено та як вони застосовуються '+(eobj?.scope==='company'?'в компанії':'в цьому робочому середовищі')+'.</p></section>':'');
+ return (sources.some(s=>s!=='P')?'<section class="pf-card pf-followup"><h3>Умови повторного опитування</h3><p>Власник дослідження визначає строк повторного опитування в плані заходів з урахуванням строків виконання заходів і часу, потрібного для оцінки їхніх результатів. Використайте ті самі твердження й забезпечте анонімність. Перевірте, чи збереглися сприятливі результати після змін у роботі. Для перевірки заходу виберіть 1–2 пов’язані твердження. Наприклад, після перерозподілу завдань порівняйте частку сприятливих відповідей про навантаження до і після змін. Порівнюйте групи окремо за достатньої кількості відповідей і порівнюваних умов збору. Невеликі коливання часток тлумачте обережно з огляду на кількість і склад учасників та фактичне виконання заходів.</p></section>':'')+
+ (sources.includes('P')?'<section class="pf-card pf-followup"><h3>Повторний організаційний чекап</h3><p>Під час повторного чекапу оцініть усі шість практик модуля. Перевірте, які з погоджених змін впроваджено та як вони застосовуються '+(eobj?.scope==='company'?'в компанії':'в цьому робочому середовищі')+'.</p></section>':'');
 }
 function profileV45ActionSections(row,mod,interactive,empty){
  const groups=profileV45ActionGroups(mod);
@@ -3864,7 +3906,8 @@ function profileV45ActionSections(row,mod,interactive,empty){
   const checks=groups.flatMap(g=>g.checks).filter(c=>c.kind!=='repeat-rule');
   return '<p>'+h(empty)+'</p>'+(checks.length?'<h5>Як перевірити результат</h5>'+profileV45List(checks):'');
  }
- return groups.map(({id,title,action,steps,checks},index)=>{
+ const standaloneChecks=groups.filter(g=>!g.steps.length).flatMap(g=>g.checks).filter(c=>c.kind!=='repeat-rule');
+ const cards=groups.filter(g=>g.steps.length).map(({id,title,action,steps,checks},index)=>{
   const left='<div><h5>'+(index+1)+'. '+h(title)+'</h5>'+profileV45List(steps)+'</div>';
   const checkList=profileV45List(checks.filter(c=>c.kind!=='repeat-rule'));
   const right=checkList?'<div><h5>Як перевірити результат</h5>'+checkList+'</div>':'';
@@ -3876,6 +3919,7 @@ function profileV45ActionSections(row,mod,interactive,empty){
   }
   return '<article class="pf-action"><div class="pf-action-cols">'+left+right+'</div>'+control+'</article>';
  }).join('');
+ return cards+(standaloneChecks.length?'<div class="pf-review"><h5>Повторна перевірка результатів модуля</h5>'+profileV45List(standaloneChecks)+'</div>':'');
 }
 function profileV45ModuleHtml(row,mod,interactive=false){
  const eobj=env(S.env)||profileV45CompanyTarget(),sr=getSurveyResults(eobj);
@@ -3936,7 +3980,11 @@ function surveyParticipationText(label,responded,invited){
   const rate=responded/invited*100;
   const level=surveyParticipationLevel(responded,invited);
   const connector=invited>=100&&invited<200?'зі':'із';
-  return `${label}: ${responded} ${connector} ${invited} запрошених (${fmtPct(rate)}, ${level} рівень участі).`;
+  const compare=threshold=>{
+    const delta=BigInt(responded)*100n-BigInt(invited)*BigInt(threshold);
+    return delta<0n?-1:delta>0n?1:0;
+  };
+  return `${label}: ${responded} ${connector} ${invited} запрошених (${formatThresholdPercent(rate,[50,70],0,compare)}%, ${level} рівень участі).`;
 }
 function profileV45SourceNotes(eobj,report=false){
  const sources=profileV45SourceState(eobj),company=eobj?.scope==='company';
@@ -4029,12 +4077,12 @@ dash=function(){
  }
  const company=profileV45CompanyTarget();
  if(!canDashboard(company))return `${bar()}<div class="shell"><h2>Організаційний чекап не завершено</h2><p>Завершити чекап, щоб переглянути стан практик.</p><button class="btn ghost" data-a="home">Назад</button></div>`;
- const rows=actualResultModel();return `${bar()}<div class="shell"><div class="hero-mini"><div><p class="eyebrow">Результати організаційного чекапу</p><h2>${h(S.r.company)}</h2><p>${h(period().label)}. Рівень оцінювання: компанія.</p></div><div class="card-actions"><button class="btn ghost" data-a="home">Назад</button><button class="btn secondary" data-a="report-company">Завантажити звіт чекапу</button></div></div>${weatherMapHtml(rows,company)}${profileSummaryHtml(profileV45Analysis(),rows)}<h3 class="profile-results-heading">${PROFILE_MODULES_HEADING}</h3>${profileDetailIntro(company)}<div class="dashboard-grid">${rows.map(matrixModule).join('')}</div>${profileFollowup(company)}<button class="btn secondary" data-a="plan">Перейти до Плану організаційних дій</button></div>`;
+ const rows=actualResultModel();return `${bar()}<div class="shell"><div class="hero-mini"><div><p class="eyebrow">Результати організаційного чекапу</p><h2>${h(S.r.company)}</h2><p>${h(period().label)}. Рівень оцінювання: компанія.</p></div><div class="card-actions"><button class="btn ghost" data-a="home">Назад</button><button class="btn secondary" data-a="report-company">Завантажити звіт чекапу</button>${REPORT_PDF_HINT}</div></div>${weatherMapHtml(rows,company)}${profileSummaryHtml(profileV45Analysis(),rows)}<h3 class="profile-results-heading">${PROFILE_MODULES_HEADING}</h3>${profileDetailIntro(company)}<div class="dashboard-grid">${rows.map(matrixModule).join('')}</div>${profileFollowup(company)}<button class="btn secondary" data-a="plan">Перейти до Плану організаційних дій</button></div>`;
 };
 const profileV45Home=home;
 home=function(){
  let html=profileV45Home();if(!period()?.checkup?.done)return html;
- const card='<section class="profile-company-results"><h3>Результати організаційного чекапу</h3><p>Стан практик компанії можна переглянути без завантаження опитувань.</p><div class="card-actions"><button class="btn primary" data-a="checkup-results">Переглянути результати чекапу</button><button class="btn ghost" data-a="report-company">Завантажити звіт чекапу</button></div></section>';
+ const card='<section class="profile-company-results"><h3>Результати організаційного чекапу</h3><p>Стан практик компанії можна переглянути без завантаження опитувань.</p><div class="card-actions"><button class="btn primary" data-a="checkup-results">Переглянути результати чекапу</button><button class="btn ghost" data-a="report-company">Завантажити звіт чекапу</button></div>'+REPORT_PDF_HINT+'</section>';
  return html.replace('<section class="study-progress"',card+'<section class="study-progress"');
 };
 // Keep the profile used when adding an action separate from that action's evidence.
@@ -4394,7 +4442,12 @@ function profileSummaryModel(analysis,rows=[]){
     finding.push((source==='E'?'Досвід працівників показує, що ':'Відповіді керівників команд свідчать, що ')+surveyClauses(selected,1)+'.');
    }
    if(partial.length)finding.push('Відповіді '+audience+' не дають однозначно підтвердити, що '+surveyClauses(partial.slice(0,2),0)+'.');
-   if(favorable.length)favorableFindings.push('відповіді '+audience+' свідчать, що '+surveyClauses(favorable.slice(0,2),0)+'.');
+     const otherFavorable=favorable.filter(code=>code!=='E20');
+   if(otherFavorable.length)favorableFindings.push('відповіді '+audience+' свідчать, що '+surveyClauses(otherFavorable.slice(0,2),0)+'.');
+   if(favorable.includes('E20')){
+    const {favorable:positive,unfavorable:adverse}=input.E.metrics.E20;
+    favorableFindings.push('за твердженням про справедливе ставлення незалежно від особистих обставин (модуль 4, E20) '+fmtPct(positive)+' застосовних відповідей сприятливі, '+fmtPct(adverse)+' несприятливі.');
+   }
   }
   const missing=practices.filter(c=>input.P.answers[c]==='no'&&(c!=='P40'||input.P.p40Applicable));
   const partial=practices.filter(c=>input.P.answers[c]==='partial'&&(c!=='P40'||input.P.p40Applicable));
@@ -4417,10 +4470,13 @@ function profileSummaryModel(analysis,rows=[]){
    'В організаційному чекапі компанія зазначила, що впровадила заходи, щоб '+practiceVerbs(confirmedPractices)+'.');
 
   const steps=[];
-  if(confirmedPractices.length){
-   steps.push(confirmedPractices.length===1&&confirmedPractices[0]==='P31'?
+  const reviewReporting=action?.id==='M3-A3'&&input.P.done&&input.P.answers.P15==='full';
+  const otherConfirmed=reviewReporting?confirmedPractices.filter(code=>!['P15','P16'].includes(code)):confirmedPractices;
+  if(reviewReporting)steps.push(PROFILE_HARASSMENT_REVIEW);
+  if(otherConfirmed.length){
+   steps.push(otherConfirmed.length===1&&otherConfirmed[0]==='P31'?
     'Перевірити на прикладах останніх тижнів, як розподіляють завдання і що змінюють, коли команда перевантажена.':
-    'Перевірити на робочих прикладах, як у цьому середовищі на практиці вдається '+practiceVerbs(confirmedPractices)+'.');
+    'Перевірити на робочих прикладах, як у цьому середовищі на практиці вдається '+practiceVerbs(otherConfirmed)+'.');
   }
   const isSurveyClarification=survey.length&&!practices.length&&survey.every(c=>input.branches[c]!=='negative');
   if(action&&(critical||!full.length||missing.length||partial.length)&&!isSurveyClarification){
@@ -4440,7 +4496,7 @@ function profileSummaryModel(analysis,rows=[]){
     }else if(action.id==='M5-A2'){
      steps.push('Залучати працівників до формування пропозицій щодо покращення умов робочого середовища та організації роботи. Пояснювати, як їхні пропозиції врахували в рішеннях.');
     }else if(action.id==='M3-A3'){
-     steps.push(PROFILE_HARASSMENT_PROCEDURE);
+     if(!reviewReporting)steps.push(PROFILE_HARASSMENT_PROCEDURE);
     }else if(codes.length===1&&practice&&(action.title.startsWith('Запровадити практику ')||action.title.startsWith('Доповнити практику '))){
      steps.push((missing.length?'Налагодити роботу так, щоб ':'Уточнити, яких кроків бракує, щоб ')+PROFILE_SUMMARY_PRACTICE[practice]+'.');
     }else steps.push(action.title.replace(/[.!?]+$/u,'')+'.');
@@ -4450,7 +4506,7 @@ function profileSummaryModel(analysis,rows=[]){
    steps.push('Разом із працівниками визначити, у яких робочих ситуаціях є контакт із третіми особами та чи потрібні додаткові заходи захисту.');
   }
   if(survey.includes('E31')){
-   steps.unshift(PROFILE_HARASSMENT_PROCEDURE,
+   steps.unshift(input.P.done&&input.P.answers.P15==='full'?PROFILE_HARASSMENT_REVIEW:PROFILE_HARASSMENT_PROCEDURE,
     'За потреби провести анонімне опитування, щоб з’ясувати, у яких робочих ситуаціях працівники стикаються з неприйнятною поведінкою та що заважає їм повідомляти про неї. Використати узагальнені відповіді для перегляду політики щодо насильства й домагань і процедури реагування.');
   }else if(!steps.length&&survey.length){
    for(const source of ['E','L']){
