@@ -363,9 +363,11 @@ test('survey weather thresholds, badges and problem-item safeguard follow final 
   setRuntimeScenario();
   const map=portal.api.weatherMapHtml([{m:1,e:'Ясно',l:'Буря',p:'Ясно'}],{survey:{results:{
     e:{totalResponses:20,modules:{1:{favorable:85,neutral:2,unfavorable:13,masked:false,borderline:null}}},
-    l:{totalResponses:11,detailAllowed:true,modules:{1:{favorable:60,neutral:10,unfavorable:30,masked:false,borderline:'Буря біля межі з Хмарно'}}}
+    l:{totalResponses:11,detailAllowed:true,modules:{1:{favorable:60.1,neutral:9.9,unfavorable:30,masked:false,borderline:'Буря біля межі з Хмарно'}}}
   }}});
-  assert.match(map,/pf-status-2">Буря<\/b>.*?Несприятливі – 30,0%/);
+  assert.match(map,/pf-status-2">Буря<\/b>.*?Сприятливі – 60,1%, Нейтральні – 9,9%, Несприятливі – 30%/);
+  assert.match(map,/<span>85<\/span><span>2<\/span><span>13<\/span>/);
+  assert.match(map,/<span>60,1<\/span><span>9,9<\/span><span>30<\/span>/);
   assert.doesNotMatch(map,/біля межі|неокругленими значеннями/);
   assert.match(map,/«Буря» – від 30% несприятливих/);
   assert.doesNotMatch(map,/«Буря»: менше 55% сприятливих/);

@@ -353,12 +353,12 @@ function fmtPct(v){
   const rounded=Math.round(Number(v)*10)/10;
   return (Number.isInteger(rounded)?String(rounded):rounded.toLocaleString('uk-UA',{minimumFractionDigits:1,maximumFractionDigits:1}))+'%'
 }
-function formatThresholdPercent(value,thresholds,minimumDigits=0,compare=threshold=>compareSurveyPercent(value,threshold)){
+function formatThresholdPercent(value,thresholds,compare=threshold=>compareSurveyPercent(value,threshold)){
   for(let digits=1;digits<=4;digits++){
     const scale=10**digits,rounded=Math.round(value*scale)/scale;
     const hiddenThreshold=thresholds.find(t=>rounded===t&&compare(t)!==0);
     if(hiddenThreshold===undefined){
-      return rounded.toLocaleString('uk-UA',{minimumFractionDigits:minimumDigits,maximumFractionDigits:digits});
+      return rounded.toLocaleString('uk-UA',{maximumFractionDigits:digits});
     }
     if(digits===4)return (compare(hiddenThreshold)<0?'‹':'›')+hiddenThreshold;
   }
@@ -3843,10 +3843,10 @@ const PROFILE_SOURCE_NAMES={E:'Працівники',L:'Керівники',P:'�
 const PROFILE_PRACTICES=['full','partial','no','insufficient'];
 const PROFILE_PRACTICE_LABELS=['Повністю','Частково','Не реалізовано','Даних бракує'];
 const PROFILE_CATEGORIES=['Сприятливі','Нейтральні','Несприятливі'];
-const profileNumber=new Intl.NumberFormat('uk-UA',{minimumFractionDigits:1,maximumFractionDigits:1});
+const profileNumber=new Intl.NumberFormat('uk-UA',{maximumFractionDigits:1});
 function profileBar(values,labels,mode,thresholds){
  if(values.some(v=>!Number.isFinite(v)||v<0)||!values.some(v=>v>0))return '<span class="pf-fog">Даних бракує</span>';
- const captions=values.map((v,i)=>mode==='percent'?(thresholds?.[i]?.length?formatThresholdPercent(v,thresholds[i],1):profileNumber.format(v)):String(v));
+ const captions=values.map((v,i)=>mode==='percent'?(thresholds?.[i]?.length?formatThresholdPercent(v,thresholds[i]):profileNumber.format(v)):String(v));
  const description=captions.map((v,i)=>labels[i]+' – '+v+(mode==='percent'?'%':'')).join(', ');
  const strip='<div class="pf-strip">'+values.map((v,i)=>'<i class="pf-color-'+i+'" style="flex:'+v+'"></i>').join('')+'</div>';
  const all=mode==='practices'?values.indexOf(6):-1;
@@ -3984,7 +3984,7 @@ function surveyParticipationText(label,responded,invited){
     const delta=BigInt(responded)*100n-BigInt(invited)*BigInt(threshold);
     return delta<0n?-1:delta>0n?1:0;
   };
-  return `${label}: ${responded} ${connector} ${invited} запрошених (${formatThresholdPercent(rate,[50,70],0,compare)}%, ${level} рівень участі).`;
+  return `${label}: ${responded} ${connector} ${invited} запрошених (${formatThresholdPercent(rate,[50,70],compare)}%, ${level} рівень участі).`;
 }
 function profileV45SourceNotes(eobj,report=false){
  const sources=profileV45SourceState(eobj),company=eobj?.scope==='company';
