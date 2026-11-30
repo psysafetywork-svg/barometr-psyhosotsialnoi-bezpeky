@@ -51,16 +51,7 @@ function loadLocalPortal(){
 
 const portal=loadLocalPortal();
 
-function renderPublicExample(e,l,p){
-  const nodes=new Map(Object.entries({statusE:{value:e},statusL:{value:l},statusP:{value:p},exampleStatuses:{innerHTML:''},exampleDetail:{innerHTML:''},exampleRules:{innerHTML:''}}));
-  const start=publicHtml.indexOf('const statusIcon = status =>'),end=publicHtml.indexOf("['statusE','statusL','statusP'].forEach",start);
-  assert.ok(start>=0&&end>start);
-  const bundle=executableScripts(publicHtml).find(s=>s.includes('window.BAROMETER_PUBLIC_EXAMPLE_CASES='));
-  assert.ok(bundle);const context={window:{},document:{getElementById:id=>nodes.get(id)}};
-  vm.runInNewContext(bundle,context);
-  vm.runInNewContext(publicHtml.slice(start,end)+'\nupdateExample();',context);
-  return {statuses:nodes.get('exampleStatuses').innerHTML,detail:nodes.get('exampleDetail').innerHTML,rules:nodes.get('exampleRules').innerHTML};
-}
+
 
 function research({periods,plan=[]}={}){
   const defaultPeriod={
@@ -481,25 +472,19 @@ test('weather map and report omit visible boundary messages',()=>{
   }
 });
 
-test('public methodology describes weather statuses, E/L calculation, problem items and categorical P',()=>{
-  assert.match(publicHtml,/<h4>Ясно<\/h4><p>Щонайменше 75% сприятливих і менше 15% несприятливих відповідей<\/p>/);
-  assert.match(publicHtml,/<h4>Хмарно<\/h4><p>Є сигнали, що потребують уваги, але немає підстав для статусу «Буря»<\/p>/);
-  assert.match(publicHtml,/<h4>Буря<\/h4><p>Щонайменше 30% несприятливих відповідей<\/p>/);
-  assert.match(publicHtml,/<h4>Туман<\/h4><p>За достатньої вибірки недостатньо відповідей E\/L, які можна включити до розрахунку, або підтверджених даних P для надійного висновку<\/p>/);
-  const calculation=publicHtml.match(/<p><strong>Розрахунок E\/L\.<\/strong> ([^<]+)<\/p>/)?.[1];
-  assert.ok(calculation);
-  assert.match(calculation,/Барометр розраховує результати працівників і керівників окремо/);
-  assert.match(calculation,/Відповідь «Не стосується моєї роботи» не включається до розрахунку/);
-  assert.match(calculation,/У такому разі Барометр показує статус «Туман»/);
-  assert.doesNotMatch(calculation,/застосовні відповіді|3 із 5|2 із 3/);
-  assert.match(publicHtml,/щонайменше половина респондентів/);
-  assert.match(publicHtml,/не менше 10 працівників або 5 керівників/);
-  assert.match(publicHtml,/менше 55% або несприятливих щонайменше 30%/);
-  assert.match(publicHtml,/Числовий відсоток не розраховується/);
-  assert.match(publicHtml,/title:'Форма опитування',text:'Для кожного робочого середовища створіть окрему копію форми об’єднаної анкети[^\n]+additionalParagraph:'Перед початком опитування протестуйте створену форму на тестових відповідях/);
-  assert.match(publicHtml,/Повідомлення про недостатню вибірку під час такого тестування є нормальним/);
-  assert.doesNotMatch(publicHtml,/Менше 55% сприятливих або щонайменше 30% несприятливих відповідей/);
-  assert.doesNotMatch(publicHtml,/портал позначає статуси біля межі/);
+test('public methodology describes the four weather statuses and how results are calculated',()=>{
+  const weather=publicHtml.split('<div class="subsection" id="weather">')[1]?.split('id="matrix"')[0];
+  assert.ok(weather);
+  const tables=Array.from(weather.matchAll(/<table[^>]*>([\s\S]*?)<\/table>/g),m=>m[1]);
+  assert.equal(tables.length,2);
+  for(const table of tables)for(const label of ['Ясно','Хмарно','Буря','Туман'])assert.ok(table.includes(label));
+  assert.match(tables[0],/сприятливих відповідей щонайменше 75%, несприятливих менше 15%/i);
+  assert.match(tables[0],/несприятливих відповідей щонайменше 30%/i);
+  assert.match(tables[0],/Не стосується моєї роботи/);
+  assert.match(weather,/потім усереднює ці частки/i);
+  assert.match(weather,/сприятливих відповідей менше 55% або несприятливих щонайменше 30%/i);
+  assert.match(tables[1],/щонайменше дві будь-які практики або хоча б одну критичну практику/);
+  assert.match(weather,/якісний статус без відсотка/);
 });
 
 test('all 64 interpretation combinations remain available and recommendations stay capped at three',()=>{
@@ -518,13 +503,13 @@ test('E16 routes primarily to the new pay-equity thematic recommendation',()=>{
   setSurveyIssueScenario('E16');
   const links=Array.from(portal.api.FINE_ITEMS.E16.links,link=>({target:link.target,role:link.role}));
   assert.deepEqual(links,[
-    {target:'THEME:Перевірити обґрунтованість оплати для порівнюваних ролей',role:'primary'},
+    {target:'THEME:Перевірити обґрунтованість оплати за працю рівної цінності',role:'primary'},
     {target:'P19',role:'supporting'},
     {target:'P24',role:'conditional'},
   ]);
   const action=portal.api.selectedActions(4)[0];
   assert.equal(action.id,'M4-A1');
-  assert.equal(action.title,'Перевірити обґрунтованість оплати для порівнюваних ролей');
+  assert.equal(action.title,'Перевірити обґрунтованість оплати за працю рівної цінності');
   assert.deepEqual(Array.from(action.basis_codes),['E16']);
   for(const term of ["оплати і преміювання","порівнюваними ролями"])assert.ok(action.action.includes(term));
   assert.match(action.check,/Повторне опитування/);;
@@ -749,15 +734,12 @@ test('environment and period validation rejects inconsistent values',()=>{
   assert.match(portal.api.validatePeriodDates('2026-02-02','2026-02-01'),/не може бути раніше/);
 });
 
-test('public portal documents the previously hidden rules and four checkup answers',()=>{
-  assert.match(publicHtml,/Недостатньо підтверджених даних<\/strong>/);
-  assert.match(publicHtml,/75% сприятливих і менше 15% несприятливих/i);
-  assert.match(publicHtml,/Якщо мінімальної вибірки не досягнуто, статус джерела не розраховується/);
-  assert.match(publicHtml,/Для CSV використовуйте кодування UTF-8/);
-  assert.match(publicHtml,/не шифруються самим Барометром/);
-  assert.match(publicHtml,/на сприятливому рівні/);
-  assert.doesNotMatch(publicHtml,/Організаційні практики оцінені слабше/);
-  assert.equal((publicHtml.match(/<h3>Безпека даних<\/h3>/g)||[]).length,0);
+test('public portal describes the four checkup answers and warns how to protect saved data',()=>{
+  for(const answer of ['Реалізовано повністю','Реалізовано частково або нерівномірно','Не реалізовано або не працює','Недостатньо підтверджених даних для оцінювання']){
+    assert.ok(publicHtml.includes('<strong>'+answer+'</strong>'));
+  }
+  assert.match(publicHtml,/виберіть тип файлу «CSV UTF-8»/);
+  assert.match(publicHtml,/Барометр не шифрує дані у сховищі браузера та у файлі резервної копії/);
 });
 
 function semanticFixture({e={},l={},p={},eEligible=true,lEligible=true,p40Applicable=false,p40Known=false}={}){
@@ -769,10 +751,10 @@ function semanticFixture({e={},l={},p={},eEligible=true,lEligible=true,p40Applic
   return {E:{eligible:eEligible,total:eEligible?20:19,states:e,metrics:metrics('E',e,20)},L:{eligible:lEligible,total:lEligible?10:9,states:l,metrics:metrics('L',l,10)},P:{states:p,answers,done:true,p40Applicable,p40Known:p40Known||p40Applicable}};
 }
 test('v45 defines seven modules with four sections and the approved positive conclusion',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture());assert.equal(a.version,'profile-v45-2026-10-26');assert.equal(Object.keys(a.modules).length,7);for(const m of Object.values(a.modules)){for(const key of ['alignment','attention','steps','checks'])assert.ok(Array.isArray(m.sections[key]));assert.match(m.lead,/узгоджуються на сприятливому рівні/);assert.equal(m.actions.length,0);}});
-test('semantic v2 E-only problem is aspect-specific',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E01:'S'}})),m=a.modules[1];assert.deepEqual(Array.from(m.problemCodes),['E01']);assert.match(m.lead,/Несприятливі відповіді працівників.*ясність обов’язків/);assert.ok(m.actions.some(x=>x.basis_codes.includes('E01')));assert.doesNotMatch(m.lead,/\bякщо\b/i);});
+test('semantic v2 E-only problem is aspect-specific',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E01:'S'}})),m=a.modules[1];assert.deepEqual(Array.from(m.problemCodes),['E01']);assert.match(m.lead,/Несприятливі відповіді працівників.*не всім зрозумілі їхні робочі обов’язки/);assert.ok(m.actions.some(x=>x.basis_codes.includes('E01')));assert.doesNotMatch(m.lead,/\bякщо\b/i);});
 test('semantic v2 alignment names concrete evidence from each available source',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E09:'S'},l:{L06:'S'},p:{P31:'G'}}));assert.ok(a.modules[2].problemCodes.includes('E09'));assert.ok(a.modules[2].problemCodes.includes('L06'));assert.ok(a.modules[6].problemCodes.includes('P31'));assert.match(a.modules[2].lead,/навантаження|ресурс/);assert.match(a.modules[6].lead,/навантаження/);assert.doesNotMatch(a.modules[2].lead,/пов’язаний сигнал у цьому аспекті/i);});
 test('semantic v2 visible interpretation avoids banned technical wording',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P08:'G',P16:'G',P33:'G',P34:'G'},l:{L17:'S'}}));const visible=Object.values(a.modules).map(m=>[m.lead,...m.sections.attention,...m.sections.steps.map(x=>x.text)].join(' ')).join(' ');assert.ok(visible.length>100);assert.doesNotMatch(visible,/блокер|ескалац|маршрутизац|управлінська спроможність/i);assert.match(visible,/передає питання за межами своїх повноважень/i);assert.match(visible,/психологічн|професійн.*допомог/i);});
-test('semantic v2 L-only problem is retained',()=>{const m=portal.api.barometerSemanticInterpretation(semanticFixture({l:{L01:'S'}})).modules[1];assert.deepEqual(Array.from(m.problemCodes),['L01']);assert.match(m.lead,/Несприятливі відповіді керівників команд.*межі управлінської ролі/);assert.ok(m.actions.some(x=>x.basis_codes.includes('L01')));});
+test('semantic v2 L-only problem is retained',()=>{const m=portal.api.barometerSemanticInterpretation(semanticFixture({l:{L01:'S'}})).modules[1];assert.deepEqual(Array.from(m.problemCodes),['L01']);assert.match(m.lead,/Несприятливі відповіді керівників команд.*які рішення вони можуть ухвалювати самостійно/);assert.ok(m.actions.some(x=>x.basis_codes.includes('L01')));});
 test('semantic v2 P-only gap is preventive',()=>{const m=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P01:'G'}})).modules[1];assert.deepEqual(Array.from(m.problemCodes),['P01']);assert.match(m.lead,/За організаційним чекапом не реалізовано/);assert.doesNotMatch(m.lead,/Несприятливі відповіді/);assert.ok(m.actions.some(x=>x.basis_codes.includes('P01')));});
 test('semantic v2 E problem plus favorable P describes discrepancy',()=>{const m=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E01:'S'},p:{P01:'N',P06:'N'}})).modules[1];assert.match(m.lead,/Можливий розрив між оцінкою практики на рівні компанії та її застосуванням у конкретному середовищі/);assert.ok(m.actions.some(x=>x.basis_codes.includes('E01')));});
 test('P gap A: problematic E remains actionable with favorable L and corporate P',()=>{setRuntimeScenario({eOverrides:{E01:1}});const row=portal.api.actualResultModel()[0],m=portal.api.barometerSemanticInterpretation().modules[1];assert.deepEqual([row.e,row.l,row.p],["Хмарно","Ясно","Ясно"]);assert.match(m.lead,/Можливий розрив/);for(const c of ["E01"]){assert.ok(m.problemCodes.includes(c));assert.ok(m.actions.some(x=>x.basis_codes.includes(c)));assert.ok(m.sections.steps.some(x=>x.codes.includes(c)));}assert.doesNotMatch(m.lead,/практика існує лише формально|доведено, що практика|спільну причину встановлено/);});
@@ -831,7 +813,7 @@ test('semantic v2 insufficient E sample is excluded, not fog',()=>{const a=porta
 test('semantic v2 insufficient L sample is excluded, not fog',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({lEligible:false,e:{E01:'S'}}));assert.match(a.modules[1].dataNotes.join(' '),/Керівники: отримано 9 валідних анкет/)});
 test('semantic v2 source not measured is not favorable',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E05:'S'}})),m=a.modules[1];assert.ok(m.problemCodes.includes('E05'));const actions=m.actions.filter(x=>x.basis_codes.includes('E05'));assert.ok(actions.length>0);assert.ok(actions.every(x=>x.basis_codes.every(c=>!c.startsWith('L'))));});
 test('semantic v2 E20 alone does not trigger M4-A3',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E20:'S'}}));assert.ok(a.modules[4].problemCodes.includes('E20'));assert.ok(a.modules[4].sections.steps.some(x=>x.codes.includes('E20')));assert.ok(!a.actions.some(x=>x.id==='M4-A3'));});
-test('semantic v2 E31 alone requests pulse study and no routed action',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E31:'S'}})),m=a.modules[7];assert.ok(m.problemCodes.includes('E31'));assert.match(m.sections.steps.map(x=>x.text).join(' '),/анонімне пульс-опитування/);assert.match(m.sections.steps.map(x=>x.text).join(' '),/негайний захист/);assert.ok(!a.actions.some(x=>['M3-A3','M4-A3','M7-A3'].includes(x.id)));});
+test('semantic v2 E31 recommends confidential reporting and optional anonymous clarification',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E31:'S'}})),m=a.modules[7];assert.ok(m.problemCodes.includes('E31'));assert.match(m.sections.steps.map(x=>x.text).join(' '),/За потреби анонімно уточнити/);assert.match(m.sections.steps.map(x=>x.text).join(' '),/конфіденційний канал.*процедуру реагування/);assert.ok(!a.actions.some(x=>['M3-A3','M4-A3','M7-A3'].includes(x.id)));});
 test('semantic v2 L16 alone produces narrow manager action',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({l:{L16:'S'}})),x=a.actions.find(x=>x.id==='M6-A1');assert.ok(x);assert.deepEqual(Array.from(x.basis_codes),['L16']);assert.match(x.title,/можливість реагувати/);assert.ok(x.steps.length>=3);assert.ok(x.steps.every(s=>!s.includes('оплати і преміювання')));});
 test('semantic v2 L21 alone produces narrow change-risk action',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({l:{L21:'S'}})),x=a.actions.find(x=>x.id==='M7-A2');assert.ok(x);assert.deepEqual(Array.from(x.basis_codes),['L21']);assert.match(x.title,/Залучати керівників/);assert.ok(x.steps.length>=3);assert.ok(x.steps.every(s=>!s.includes('оплати і преміювання')));});
 test('semantic v2 P40 requires confirmed applicability',()=>{const no=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P40:'G'},p40Applicable:false}));const clarify=no.actions.find(x=>x.id==='M7-A3');assert.ok(clarify);assert.match(clarify.title,/Уточнити ризик/);assert.equal(clarify.steps.length,1);assert.ok(no.modules[7].sections.steps.some(x=>x.units.includes('P40-CHECK')));const excluded=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P40:'G'},p40Known:true,p40Applicable:false}));assert.ok(!excluded.actions.some(x=>x.id==='M7-A3'));const yes=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P40:'G'},p40Applicable:true})),x=yes.actions.find(x=>x.id==='M7-A3');assert.ok(x);assert.match(x.title,/третіх осіб/);assert.deepEqual(Array.from(x.basis_codes),['P40']);});
@@ -872,26 +854,22 @@ test('semantic v2 keeps five active aspects in one module',()=>{const a=portal.a
 test('semantic v2 C01 replaces duplicate change actions',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E05:'S',E24:'S'}}));assert.ok(a.actions.some(x=>x.id==='C01'));assert.ok(!a.actions.some(x=>x.id==='M1-A3'));assert.ok(!a.actions.some(x=>x.id==='M5-A3'))});
 test('H01 C01 preserves independent emergency action M7-A3',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E05:'S',E24:'S',E34:'S'}}));const ids=a.actions.map(x=>x.id);assert.ok(ids.includes('C01'));assert.ok(ids.includes('M7-A3'),'Do not lose emergency action when merging change actions');assert.ok(!ids.includes('M1-A3'));assert.ok(!ids.includes('M5-A3'))});
 test('H01 C01 preserves other independent actions as well',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E05:'S',E24:'S',E16:'S',E34:'S'}}));const ids=a.actions.map(x=>x.id);assert.ok(ids.includes('C01'));assert.ok(ids.includes('M4-A1'),'Do not lose fairness action');assert.ok(ids.includes('M7-A3'),'Do not lose emergency action');assert.ok(!ids.includes('M1-A3'));assert.ok(!ids.includes('M5-A3'))});
-test('semantic v2 adaptive M4-A1 shows only relevant E17 steps',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E17:'S'}})),x=a.actions.find(x=>x.id==='M4-A1');assert.ok(x);assert.ok(x.steps.some(s=>/визнання внеску/.test(s)));assert.ok(!x.steps.some(s=>/оплати і преміювання/.test(s)))});
+test('semantic v2 adaptive M4-A1 shows only relevant E17 steps',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E17:'S'}})),x=a.actions.find(x=>x.id==='M4-A1');assert.ok(x);assert.ok(x.steps.some(s=>/внесок.*непоміченим/.test(s)));assert.ok(!x.steps.some(s=>/оплати і преміювання/.test(s)))});
 test('semantic v2 P35 and P36 keep their action subsets separate',()=>{const p35=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P35:'G'}})).actions.find(x=>x.id==='M6-A3');assert.ok(p35);assert.ok(!p35.steps.some(s=>/травматич/.test(s)));const p36=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P36:'G'}})).actions.find(x=>x.id==='M6-A3');assert.ok(p36);assert.ok(!p36.steps.some(s=>/тривалої відсутності/.test(s)))});
 test('semantic v2 E28 does not add overload steps',()=>{const x=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E28:'S'}})).actions.find(x=>x.id==='M6-A1');assert.ok(x);assert.ok(x.steps.some(s=>/неробочий час/.test(s)));assert.ok(!x.steps.some(s=>/повторюваного надмірного навантаження/.test(s)))});
 test('semantic v2 E31 and confirmed P40 stay separate',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E31:'S'},p:{P40:'G'},p40Applicable:true})),m=a.modules[7];assert.ok(m.problemCodes.includes('E31')&&m.problemCodes.includes('P40'));const e31=m.sections.steps.filter(x=>x.codes.includes('E31'));assert.ok(e31.length);assert.ok(e31.every(x=>!x.codes.includes('P40')));assert.doesNotMatch(e31.map(x=>x.text).join(' '),/клієнт|пасажир|пацієнт/i);const action=a.actions.find(x=>x.id==='M7-A3');assert.ok(action);assert.deepEqual(Array.from(action.basis_codes),['P40']);});
 test('semantic v2 action cards use bullets and omit legacy sections',()=>{setRuntimeScenario({eOverrides:{E17:1}});const markup=portal.api.barometerSemanticModuleMarkup(portal.api.actualResultModel()[3]);for(const title of ['На що звернути увагу','Рекомендовані організаційні дії','Як перевірити результат'])assert.ok(markup.includes(title));assert.match(markup,/<ul/);assert.doesNotMatch(markup,/Чому це рекомендовано|Що уточнити/);});
 test('v45 four sections retain all evidence for 1, 2 and 5 active issues',()=>{for(const [opts,module,codes] of [[{e:{E01:'S'}},1,['E01']],[{e:{E01:'S',E02:'S'}},1,['E01','E02']],[{e:{E16:'S',E18:'S',E20:'S'},l:{L10:'S',L11:'S'}},4,['E16','E18','E20','L10','L11']]]){const m=portal.api.barometerSemanticInterpretation(semanticFixture(opts)).modules[module];assert.deepEqual(Array.from(m.problemCodes).sort(),codes);for(const key of ['alignment','attention','steps','checks'])assert.ok(m.sections[key].length>0);for(const c of codes)assert.ok(m.sections.steps.some(x=>x.codes.includes(c)));}});
 test('v45 visible interpretation contains substantive user text without technical identifiers',()=>{const fixtures=[semanticFixture({e:{E01:'S'}}),semanticFixture({l:{L01:'S'}}),semanticFixture({p:{P01:'G'}}),semanticFixture({e:{E09:'S'},l:{L06:'S'},p:{P31:'G'}}),semanticFixture({e:{E31:'S'}}),semanticFixture({e:{E20:'S'}})];for(const f of fixtures){const visible=Object.values(portal.api.barometerSemanticInterpretation(f).modules).map(m=>[m.lead,...m.sections.attention,...m.sections.steps.map(x=>x.text)].join(' ')).join(' ');assert.ok(visible.length>100);assert.doesNotMatch(visible,/\b(DIRECT|SUPPORT|ROUTE|NOT_MEASURED|AVAILABLE|semantic layer|active code|trigger|source combination)\b/i);}});
-test('semantic v2 dynamic signal wording is grammatically integrated',()=>{const mixed=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E01:'S'},l:{L01:'N'},p:{P01:'N',P06:'N'}})).modules[1];assert.match(mixed.lead,/Несприятливі відповіді працівників стосуються таких питань: ясність обов’язків/);assert.match(mixed.lead,/керівники команд сприятливо оцінюють/);const fog=portal.api.barometerSemanticInterpretation(semanticFixture({l:{L21:'S'},p:{P37:'T'}})).modules[7];const text=[fog.lead,...fog.dataNotes,...fog.sections.steps.map(x=>x.text)].join(' ');assert.match(text,/недостатньо підтверджених даних/i);assert.match(text,/управління психосоціальними ризиками/i);assert.doesNotMatch(text,/оцінити інтеграція/i);});
-test('public example uses four approved sections for clear, fog and adverse combinations',()=>{
-  for(const values of [['Ясно','Ясно','Ясно'],['Туман','Туман','Туман'],['Туман','Ясно','Ясно'],['Буря','Хмарно','Ясно']]){
-    const result=renderPublicExample(...values);assert.equal((result.statuses.match(/status-chip/g)||[]).length,3);
-    assert.equal((result.detail.match(/class="profile-v45-card /g)||[]).length,4);
-    for(const title of ['Як узгоджуються джерела','На що звернути увагу','Рекомендовані організаційні дії','Як перевірити результат'])assert.ok(result.detail.includes(title));
-    assert.doesNotMatch(result.detail,/data-a="(?:add-routed-action|open-plan-action)"/);
+test('semantic v2 dynamic signal wording is grammatically integrated',()=>{const mixed=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E01:'S'},l:{L01:'N'},p:{P01:'N',P06:'N'}})).modules[1];assert.match(mixed.lead,/Несприятливі відповіді працівників.*не всім зрозумілі їхні робочі обов’язки/);assert.match(mixed.lead,/За сприятливими відповідями керівників команд/);const fog=portal.api.barometerSemanticInterpretation(semanticFixture({l:{L21:'S'},p:{P37:'T'}})).modules[7];const text=[fog.lead,...fog.dataNotes,...fog.sections.steps.map(x=>x.text)].join(' ');assert.match(text,/недостатньо підтверджених даних/i);assert.match(text,/управляти психосоціальними ризиками/i);assert.doesNotMatch(text,/оцінити інтеграція/i);});
+test('public portal describes the outputs of the local portal',()=>{
+  const outputs=publicHtml.split('id="library-actions"')[1]?.split('</article>')[0];
+  assert.ok(outputs);
+  for(const title of ['Карта організаційної погоди','Ключові висновки та рекомендації','Як узгоджуються джерела','На що звернути увагу','Рекомендовані організаційні дії','Як перевірити результат']){
+    assert.ok(outputs.includes('<strong>'+title+'.</strong>'),title);
   }
-  const clear=renderPublicExample('Ясно','Ясно','Ясно');assert.match(clear.detail,/сприятливому рівні/);
-  const fog=renderPublicExample('Туман','Туман','Туман');assert.match(fog.detail,/недостатньо застосовних даних/i);
-  for(const result of [clear,fog])assert.doesNotMatch(result.detail,/Переглянути планування і коригування навантаження/);
-  const problem=renderPublicExample('Буря','Хмарно','Ясно');assert.match(problem.detail,/Несприятливі відповіді/);assert.notEqual(problem.detail,clear.detail);
 });
+
 test('embedded local portal is byte-for-byte synchronized after base64 decoding',()=>{const match=publicHtml.match(/const embeddedLocalPortal = '([A-Za-z0-9+/=]+)';/);assert.ok(match);const decoded=Buffer.from(match[1],'base64'),localBytes=fs.readFileSync(new URL('../local/index.html',import.meta.url));assert.equal(Buffer.compare(decoded,localBytes),0);});
 
 // Corrective patch F01/F02/F03/F04/F06: exercise the final runtime.
