@@ -816,7 +816,7 @@ test('semantic v2 insufficient E sample is excluded, not fog',()=>{const a=porta
 test('semantic v2 insufficient L sample is excluded, not fog',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({lEligible:false,e:{E01:'S'}}));assert.match(a.modules[1].dataNotes.join(' '),/Керівники: отримано 9 валідних анкет/)});
 test('semantic v2 source not measured is not favorable',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E05:'S'}})),m=a.modules[1];assert.ok(m.problemCodes.includes('E05'));const actions=m.actions.filter(x=>x.basis_codes.includes('E05'));assert.ok(actions.length>0);assert.ok(actions.every(x=>x.basis_codes.every(c=>!c.startsWith('L'))));});
 test('semantic v2 E20 alone does not trigger M4-A3',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E20:'S'}}));assert.ok(a.modules[4].problemCodes.includes('E20'));assert.ok(a.modules[4].sections.steps.some(x=>x.codes.includes('E20')));assert.ok(!a.actions.some(x=>x.id==='M4-A3'));});
-test('semantic v2 E31 recommends confidential reporting and optional anonymous clarification',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E31:'S'}})),m=a.modules[7];assert.ok(m.problemCodes.includes('E31'));assert.match(m.sections.steps.map(x=>x.text).join(' '),/За потреби анонімно уточнити/);assert.match(m.sections.steps.map(x=>x.text).join(' '),/конфіденційного каналу.*порядок розгляду звернень/);assert.ok(!a.actions.some(x=>['M3-A3','M4-A3','M7-A3'].includes(x.id)));});
+test('semantic v2 E31 recommends confidential reporting and optional anonymous clarification',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E31:'S'}})),m=a.modules[7];assert.ok(m.problemCodes.includes('E31'));assert.match(m.sections.steps.map(x=>x.text).join(' '),/За потреби анонімно уточнити/);assert.match(m.sections.steps.map(x=>x.text).join(' '),/альтернативний канал.*поза лінією підпорядкування/);assert.ok(!a.actions.some(x=>['M3-A3','M4-A3','M7-A3'].includes(x.id)));});
 test('semantic v2 L16 alone produces narrow manager action',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({l:{L16:'S'}})),x=a.actions.find(x=>x.id==='M6-A1');assert.ok(x);assert.deepEqual(Array.from(x.basis_codes),['L16']);assert.match(x.title,/можливість реагувати/);assert.ok(x.steps.length>=3);assert.ok(x.steps.every(s=>!s.includes('оплати і преміювання')));});
 test('semantic v2 L21 alone produces narrow change-risk action',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({l:{L21:'S'}})),x=a.actions.find(x=>x.id==='M7-A2');assert.ok(x);assert.deepEqual(Array.from(x.basis_codes),['L21']);assert.match(x.title,/Залучати керівників/);assert.ok(x.steps.length>=3);assert.ok(x.steps.every(s=>!s.includes('оплати і преміювання')));});
 test('semantic v2 P40 requires confirmed applicability',()=>{const no=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P40:'G'},p40Applicable:false}));const clarify=no.actions.find(x=>x.id==='M7-A3');assert.ok(clarify);assert.match(clarify.title,/Уточнити ризик/);assert.equal(clarify.steps.length,1);assert.ok(no.modules[7].sections.steps.some(x=>x.units.includes('P40-CHECK')));const excluded=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P40:'G'},p40Known:true,p40Applicable:false}));assert.ok(!excluded.actions.some(x=>x.id==='M7-A3'));const yes=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P40:'G'},p40Applicable:true})),x=yes.actions.find(x=>x.id==='M7-A3');assert.ok(x);assert.match(x.title,/третіх осіб/);assert.deepEqual(Array.from(x.basis_codes),['P40']);});
@@ -1306,6 +1306,41 @@ test('profile map and item tables cover all 64 weather combinations in every mod
         assert.ok(report.indexOf('Повторне опитування й організаційний чекап')>report.indexOf('id="matrix-7"'));
         assert.match(report,/через 6–12 місяців після внесення організаційних змін/);
         for(const code of ['E01','E35','L01','L21','P01','P42'])assert.ok(report.includes('>'+code+'<')||report.includes('>'+code+' '));
+      }
+    }
+  }
+});
+
+test('confidential reporting recommendation follows P15 and is shared between modules',()=>{
+  const scenarios=[
+    ['full','Перевірити, чи працівники можуть знайти альтернативний канал'],
+    ['partial','З’ясувати, для яких груп або робочих ситуацій канал недоступний чи ненадійний'],
+    ['no','Запровадити конфіденційний канал поза лінією підпорядкування'],
+    ['insufficient','З’ясувати у HR або в особи, відповідальної за розгляд звернень'],
+    [undefined,'З’ясувати у HR або в особи, відповідальної за розгляд звернень'],
+  ];
+  for(const [answer,step] of scenarios){
+    for(const eOverrides of [{E15:1},{E31:1},{E15:1,E31:1}]){
+      const {environment}=setRuntimeScenario({eOverrides,pOverrides:{P15:answer}});
+      const analysis=portal.api.barometerSemanticInterpretation();
+      const moduleThree=!!eOverrides.E15||['partial','no'].includes(answer);
+      const m3=analysis.modules[3],m7=analysis.modules[7];
+      assert.equal(m3.sections.steps.filter(entry=>entry.text.startsWith(step)).length,Number(moduleThree));
+      assert.equal(m7.sections.steps.filter(entry=>entry.text.startsWith(step)).length,Number(!moduleThree));
+      if(eOverrides.E15)assert.match(m3.lead,/побоювання щодо наслідків повідомлення/);
+      if(eOverrides.E31)assert.match(m7.lead,/неприйнятне ставлення/);
+      portal.api.render();
+      for(const [html,screen] of [[portal.app.innerHTML,true],[portal.api.buildReportHtml(environment),false]]){
+        const summaryStart=html.indexOf('class="profile-executive-summary"');
+        const summaryEnd=html.indexOf('Детальні результати за модулями',summaryStart);
+        const summary=html.slice(summaryStart,summaryEnd);
+        assert.equal(summary.split(step).length-1,1);
+        const link=screen?'href="#matrix-3" data-a="open-reporting-channel">модулі 3</a>':'href="#matrix-3">модулі 3</a>';
+        assert.equal(html.includes(link),!!eOverrides.E31&&moduleThree);
+        assert.ok(html.includes('Під час повторного організаційного чекапу оцініть усі практики модуля'));
+        if(answer===undefined||answer==='insufficient'){
+          assert.ok(summary.includes('оновити в організаційному чекапі оцінку практики щодо конфіденційного каналу звернень (P15)'));
+        }
       }
     }
   }
