@@ -822,8 +822,8 @@ function dash(){
 
 
     ${weatherMapHtml(rows,e)}
-    ${profileSummaryHtml(profileV45Analysis(),rows)}<h3 class="profile-results-heading">${PROFILE_MODULES_HEADING}</h3>
-    <div class="dashboard-grid">${rows.map(r=>matrixModule(r)).join('')}</div>
+    ${profileSummaryHtml(profileV45Analysis(),rows)}<h3 class="profile-results-heading">${PROFILE_MODULES_HEADING}</h3>${profileDetailIntro(e)}
+    <div class="dashboard-grid">${rows.map(r=>matrixModule(r)).join('')}</div>${profileFollowup(e)}
     <div class="card-actions" style="margin-top:18px"><button class="btn secondary" data-a="plan">Перейти до Плану організаційних дій</button></div>
   </div>`
 }
@@ -3774,36 +3774,121 @@ function profileV45ActionGroups(mod){
  const isUrgent=item=>item.steps.some(step=>step.text.startsWith('Забезпечити негайний захист'));
  return [...groups.filter(isUrgent),...groups.filter(item=>!isUrgent(item))];
 }
+const PROFILE_LAYOUT_CSS=`.pf-card,.pf-action,.pf-summary{border:1px solid #ddd9d0;border-radius:12px;padding:12px 15px;margin:10px 0;background:#efede6;color:#36474b}
+.pf-card h3,.pf-card h4,.pf-summary h3,.pf-summary h4{border-left:3px solid #db922c;padding-left:9px;color:#183752;margin:0 0 6px}
+.pf-summary:nth-of-type(2),.pf-actions{background:#edf0f0}.pf-summary:nth-of-type(3){background:#eeeaf4}
+.pf-action{background:white;padding:10px}.pf-action-cols{display:grid;grid-template-columns:1.15fr 1fr;gap:12px}.pf-action-cols>div+div{border-left:1px solid #ddd9d0;padding-left:12px}
+.pf-action-cols h5{font-size:1em;margin:0 0 6px;color:#183752}.pf-action ul,.pf-card ul{padding-left:1.25em;margin:4px 0}
+.pf-plan,.pf-status,.pf-practice,.pf-fog{display:inline-block;border-radius:6px;padding:2px 6px;font-size:.89em;font-weight:650;color:#394649;background:#f2f0ea}
+.pf-status-0{background:#fbefbb}.pf-status-1{background:#dbe0e5}.pf-status-2{background:#f7d9db}.pf-status-3,.pf-fog{background:#ebedf0}.pf-critical{color:#973641}
+.pf-map,.pf-items{width:100%;border-collapse:collapse;table-layout:fixed;margin:9px 0;text-align:left}
+.pf-map th,.pf-map td,.pf-items td,.pf-items th{padding:5px 7px;border:0;border-bottom:1px solid #dedbd4;vertical-align:middle;overflow-wrap:break-word}
+.pf-map thead,.pf-items thead,.pf-module>h3{background:#edf0f0;color:#193751}.pf-module>h3{padding:8px;border-radius:8px}.pf-map small{display:block}
+.pf-chart{margin:3px 0;font-size:.88em;font-variant-numeric:tabular-nums}.pf-strip,.pf-values{display:flex;width:100%}.pf-strip{height:7px;background:#eaeced}.pf-strip i{min-width:0}.pf-values span{flex:1;text-align:center}.pf-color-0{background:#f2ce50}.pf-color-1{background:#a6adb4}.pf-color-2{background:#df616a}.pf-color-3{background:#e6e9ec}
+.pf-key{display:inline-block;width:.82em;height:.82em;margin:0 4px 0 10px}.pf-alert{background:#fbecee}.pf-practice{width:100%;box-sizing:border-box}.pf-legend{font-size:.9em}.pf-module,.pf-summary{margin-block:14px}.pf-module th{text-align:left}
+@media(max-width:600px){.pf-action-cols{display:block}.pf-action-cols>div+div{border:0;padding:7px 0}.pf-map th,.pf-map td,.pf-items th,.pf-items td{padding:4px 2px}.pf-map,.pf-items{font-size:.83em}}
+@media print{@page{size:A4;margin:12mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pdf-toolbar{display:none}.pf-card,.pf-module,.pf-summary{break-inside:auto}.pf-action,.pf-items tr,.pf-map tr,.pf-summary li{break-inside:avoid}.pf-items thead,.pf-map thead{display:table-header-group}h2,h3,h4,h5{break-after:avoid}.pf-module{margin-top:12px}.pf-report{font-size:9pt}.pf-action-cols{display:grid}.pf-action-cols>div+div{border-left:1px solid #ddd9d0;padding-left:12px}}
+@media print{
+ .pf-report{line-height:1.28}
+ .pf-action{break-inside:auto}
+ .pf-action li,.pf-action-cols h5,.pf-items thead,.report-map-guide p{break-inside:avoid}
+ .pf-module>h3,.pf-items thead{break-after:avoid}
+ .pf-map td,.pf-map th{padding:3px 5px}
+ .pf-items td,.pf-items th{padding:4px 5px}
+ .pf-items{margin:6px 0}
+ .report-map-guide{font-size:.94em}
+ .pf-map small{font-weight:400}
+}
+
+.pf-action-cols:has(>div:only-child){display:block}
+`;
+const PROFILE_SOURCE_NAMES={E:'Працівники',L:'Керівники',P:'Організаційний чекап'};
+const PROFILE_PRACTICES=['full','partial','no','insufficient'];
+const PROFILE_PRACTICE_LABELS=['Повністю','Частково','Не реалізовано','Даних бракує'];
+const PROFILE_CATEGORIES=['Сприятливі','Нейтральні','Несприятливі'];
+const profileNumber=new Intl.NumberFormat('uk-UA',{minimumFractionDigits:1,maximumFractionDigits:1});
+function profileBar(values,labels,mode){
+ if(values.some(v=>!Number.isFinite(v)||v<0)||!values.some(v=>v>0))return '<span class="pf-fog">Даних бракує</span>';
+ const captions=values.map(v=>mode==='percent'?profileNumber.format(v):String(v));
+ const description=captions.map((v,i)=>labels[i]+' – '+v+(mode==='percent'?'%':'')).join(', ');
+ const strip='<div class="pf-strip">'+values.map((v,i)=>'<i class="pf-color-'+i+'" style="flex:'+v+'"></i>').join('')+'</div>';
+ const all=mode==='practices'?values.indexOf(6):-1;
+ const numbers=all>=0?['Усі 6 реалізовано повністю','Усі 6 реалізовано частково','Усі 6 не реалізовано','Для всіх 6 даних бракує'][all]:mode==='practices'?values.map((v,i)=>v?(i===3?'для '+v+' даних бракує':v+' '+['повністю','частково','не реалізовано'][i]):'').filter(Boolean).join(' · '):
+  '<div class="pf-values">'+captions.map(v=>'<span>'+v+'</span>').join('')+'</div>';
+ return '<div class="pf-chart" role="img" aria-label="'+h(description)+'" title="'+h(description)+'">'+strip+numbers+'</div>';
+}
+function profileSurveyBar(result,counts=false){
+ if(!result||result.status==='Туман'||result.adequate===false)return '<span class="pf-fog">Даних бракує</span>';
+ const values=[result.favorable,result.neutral,result.unfavorable];
+ if(counts&&(!Number.isInteger(result.applicable)||values.some(v=>!Number.isFinite(v))))return '<span class="pf-fog">Даних бракує</span>';
+ return profileBar(counts?values.map(v=>Math.round(v*result.applicable/100)):values,PROFILE_CATEGORIES,counts?'count':'percent');
+}
+function profilePracticeState(code){return period()?.checkup?.answers?.[code]}
+function profileWeatherCell(row,source,sr){
+ const status=row[source.toLowerCase()];
+ if(!status)return '<span class="pf-fog">Недостатньо даних</span>';
+ const badge='<b class="pf-status pf-status-'+['Ясно','Хмарно','Буря','Туман'].indexOf(status)+'">'+h(status)+'</b>';
+ if(source==='P'){
+  const answers=P_LIST.filter(p=>p.module===row.m).map(p=>profilePracticeState(p.code));
+  if(answers.some(s=>!PROFILE_PRACTICES.includes(s)))return badge+'<small>Розподіл практик недоступний</small>';
+  return badge+profileBar(PROFILE_PRACTICES.map(s=>answers.filter(a=>a===s).length),PROFILE_PRACTICE_LABELS,'practices');
+ }
+ const metric=sr?.[source.toLowerCase()]?.modules?.[row.m];
+ return badge+(status==='Туман'?'<div class="pf-strip pf-color-3"></div><small>Даних бракує</small>':profileSurveyBar(metric))+(metric?.masked?'<small>Є проблемний аспект</small>':'');
+}
+function profileItemTable(row,source,sr){
+ const practice=source==='P',result=sr?.[source.toLowerCase()],counts=source==='L'&&result?.totalResponses<20;
+ const label=practice?'Стан 6 практик · <b class="pf-critical">(К)</b> критична практика':'n = '+result.totalResponses+' · '+(counts?'Кількість відповідей':'Частки відповідей, %');
+ const items=(practice?P_LIST:SURVEY_ITEMS.filter(i=>i.source===source)).filter(i=>i.module===row.m);
+ const rows=items.map(item=>{
+  const metric=result?.items?.[item.code],state=profilePracticeState(item.code),index=PROFILE_PRACTICES.indexOf(state);
+  const critical=practice&&(CRITICAL_P.has(item.code)||(item.code==='P40'&&barometerRuntimeInput().P.p40Applicable));
+  const flag=practice?row.p==='Буря'&&state==='no':metric?.adequate&&metric.status==='Буря';
+  const value=practice?'<span class="pf-practice pf-status-'+(index<0?3:index)+'">'+PROFILE_PRACTICE_LABELS[index<0?3:index]+'</span>':profileSurveyBar(metric?.adequate&&result.detailAllowed!==false?metric:null,counts);
+  return '<tr'+(flag?' class="pf-alert"':'')+'><th scope="row">'+h(item.code)+(critical?' <b class="pf-critical">(К)</b>':'')+'</th><td>'+h(item.code==='P38'?P38_TEXT:item.text)+'</td><td>'+value+'</td></tr>';
+ }).join('');
+ return '<table class="pf-items"><colgroup><col style="width:9%"><col><col style="width:23%"></colgroup><thead><tr><th colspan="3">'+PROFILE_SOURCE_NAMES[source]+' · '+label+'</th></tr></thead><tbody>'+rows+'</tbody></table>';
+}
+function profileDetailIntro(eobj){
+ const sr=getSurveyResults(eobj),counts=profileV45AvailableColumns(eobj).includes('L')&&sr.l.totalResponses<20;
+ return '<aside class="pf-card"><h4>Як уточнювати результати</h4><p>Зіставте дані з недавнім робочим прикладом. Уточніть, кого охоплює практика та де виникають труднощі. За потреби зберіть анонімний або добровільний конфіденційний зворотний зв’язок. Узагальнюйте відповіді без імен і впізнаваних деталей та пояснюйте, хто матиме доступ до інформації.</p></aside>'+(counts?'<p>На загальній карті відсотки показують середні частки за модулем. У деталях для малої групи керівників наведено цілі числа, щоб було видно, скільки відповідей у кожній категорії.</p>':'');
+}
+function profileFollowup(eobj){
+ const sources=profileV45AvailableColumns(eobj);
+ return (sources.some(s=>s!=='P')?'<section class="pf-card"><h3>Умови повторного опитування</h3><p>Власник дослідження визначає строк повторного опитування в плані заходів з урахуванням строків виконання заходів і часу, потрібного для оцінки їхніх результатів. Використайте ті самі твердження й забезпечте анонімність. Для перевірки заходу виберіть 1–2 пов’язані твердження. Наприклад, після перерозподілу завдань порівняйте частку сприятливих відповідей про навантаження до і після змін. Порівнюйте групи окремо за достатньої кількості відповідей і порівнюваних умов збору. Невеликі коливання часток тлумачте обережно з огляду на кількість і склад учасників та фактичне виконання заходів.</p></section>':'')+
+ (sources.includes('P')?'<section class="pf-card"><h3>Повторний організаційний чекап</h3><p>Під час повторного чекапу оцініть усі шість практик модуля. Перевірте, які з погоджених змін впроваджено та як вони застосовуються '+(eobj?.scope==='company'?'в компанії':'в цьому робочому середовищі')+'.</p></section>':'');
+}
 function profileV45ActionSections(row,mod,interactive,empty){
  const groups=profileV45ActionGroups(mod);
- const renderChecks=checks=>checks.length?'<div class="profile-action-check"><p class="profile-action-label">Як перевірити результат</p>'+profileV45List(checks)+'</div>':'';
- if(!groups.some(item=>item.steps.length)){
-  return '<p>'+h(empty)+'</p>'+renderChecks(groups.flatMap(item=>item.checks));
+ if(!groups.some(g=>g.steps.length)){
+  const checks=groups.flatMap(g=>g.checks).filter(c=>c.kind!=='repeat-rule');
+  return '<p>'+h(empty)+'</p>'+(checks.length?'<h5>Як перевірити результат</h5>'+profileV45List(checks):'');
  }
  return groups.map(({id,title,action,steps,checks},index)=>{
-  let html='<div class="profile-action-group"><p class="profile-action-label">'+(index+1)+'. '+h(title)+'</p>';
-  if(action)html+='<p class="profile-section-note">'+h(action.basisText)+'</p>';
-  html+=profileV45List(steps)+renderChecks(checks);
-  if(interactive&&action){
+  const left='<div><h5>'+(index+1)+'. '+h(title)+'</h5>'+profileV45List(steps)+'</div>';
+  const checkList=profileV45List(checks.filter(c=>c.kind!=='repeat-rule'));
+  const right=checkList?'<div><h5>Як перевірити результат</h5>'+checkList+'</div>':'';
+  let control='';
+  if(action){
    const existing=planAction(row.m,id);
-   html+='<div class="profile-plan-controls">'+(existing?'<button class="btn ghost small" data-a="open-plan-action" data-id="'+h(existing.id)+'">Відкрити в Плані</button>':'<button class="btn primary small" data-a="add-routed-action" data-m="'+row.m+'" data-target="'+h(id)+'">Додати до Плану</button>')+'</div>';
+   if(interactive)control=existing?'<button class="btn ghost small" data-a="open-plan-action" data-id="'+h(existing.id)+'">Відкрити в Плані</button>':'<button class="btn primary small" data-a="add-routed-action" data-m="'+row.m+'" data-target="'+h(id)+'">Додати до плану дій</button>';
+   else if(existing)control='<span class="pf-plan">Додано до плану</span>';
   }
-  return html+'</div>';
+  return '<article class="pf-action"><div class="pf-action-cols">'+left+right+'</div>'+control+'</article>';
  }).join('');
 }
 function profileV45ModuleHtml(row,mod,interactive=false){
- const sections=mod.sections,localNotes=mod.dataNotes.filter(t=>!/^Немає відповідей (працівників|керівників)|^(Працівники|Керівники): отримано/.test(t)),empty=mod.checkupOnly?'За відповідями чекапу окремої коригувальної дії для цього модуля не визначено.':localNotes.length?'За доступними даними коригувальних дій не визначено. Спочатку врахувати обмеження даних.':profileV45Copy('G-CLEAR','Рекомендовані організаційні дії')[0];
- const cards=[
-  [mod.checkupOnly?'Що показує чекап':'Як узгоджуються джерела',sections.alignment.map(x=>'<p>'+h(x)+'</p>').join('')||'<p>Окремого сигналу узгодженості за цими відповідями не визначено.</p>','a'],
-  ['На що звернути увагу',profileV45List(sections.attention)||(mod.dataNotes.length?'<p>Врахувати наведені обмеження даних.</p>':'<p>Окремого уточнення за доступними результатами не визначено.</p>'),'b'],
-  ['Рекомендовані організаційні дії',profileV45ActionSections(row,mod,interactive,empty),'a']
- ];
- const controls=interactive?'<div class="profile-plan-controls">'+mod.crossRefs.map(ref=>'<p>Пов’язана дія: '+h(profileV45InlineText(BAROMETER_V2_ACTION_META[ref.id]?.[0]||''))+' (модуль '+ref.module+').</p>').join('')+'</div>':'';
- const body=cards.filter(([,html])=>html).map(([title,html,color])=>'<section class="profile-v45-card tone-'+color+'"><h4>'+title+'</h4>'+html+'</section>').join('')+(localNotes.length?'<div class="profile-data-notes">'+localNotes.map(t=>'<p>'+h(t)+'</p>').join('')+'</div>':'');
- const interpretation=interactive?'<button class="btn ghost small profile-interpretation-toggle" data-a="toggle-detail" data-m="'+row.m+'" aria-expanded="false" aria-controls="matrix-detail-'+row.m+'">Інтерпретація</button><div class="matrix-detail profile-interpretation" id="matrix-detail-'+row.m+'">'+body+controls+'</div>':body;
- const statuses=[[row.e,'Працівники'],[row.l,'Керівники'],[row.p,'Організаційний чекап']].filter(([status])=>['Ясно','Хмарно','Буря','Туман'].includes(status)).map(([status,label])=>chip(status,label)).join('');
- return '<section class="profile-v45-module module-card matrix" id="matrix-'+row.m+'"><div class="profile-v45-heading"><h3>'+row.m+'. '+h(M[row.m-1])+'</h3></div><div class="profile-status-row">'+profileV45Icons(statuses)+'</div>'+interpretation+'</section>';
+ const eobj=env(S.env)||profileV45CompanyTarget(),sr=getSurveyResults(eobj);
+ const tables=profileV45AvailableColumns(eobj).map(source=>profileItemTable(row,source,sr)).join('');
+ const notes=mod.dataNotes.filter(t=>!/^Немає відповідей (працівників|керівників)|^(Працівники|Керівники): отримано/.test(t));
+ const empty=mod.checkupOnly?'За відповідями чекапу окремої коригувальної дії для цього модуля не визначено.':notes.length?'За доступними даними коригувальних дій не визначено. Спочатку врахувати обмеження даних.':profileV45Copy('G-CLEAR','Рекомендовані організаційні дії')[0];
+ const attention='<section class="pf-card"><h4>На що звернути увагу</h4>'+mod.sections.alignment.map(s=>'<p>'+h(s)+'</p>').join('')+profileV45List(mod.sections.attention)+profileV45List(notes)+'</section>';
+ const refs=mod.crossRefs.map(ref=>'<p>Пов’язана дія: '+h(profileV45InlineText(BAROMETER_V2_ACTION_META[ref.id]?.[0]||''))+' (модуль '+ref.module+').</p>').join('');
+ const body=tables+attention+'<section class="pf-card pf-actions"><h4>Рекомендовані організаційні дії</h4>'+profileV45ActionSections(row,mod,interactive,empty)+refs+'</section>';
+ const contents=interactive?'<button class="btn ghost small profile-interpretation-toggle" data-a="toggle-detail" data-m="'+row.m+'" aria-expanded="false" aria-controls="matrix-detail-'+row.m+'">Інтерпретація</button><div class="matrix-detail profile-interpretation" id="matrix-detail-'+row.m+'">'+body+'</div>':body;
+ return '<section class="pf-module module-card matrix" id="matrix-'+row.m+'"><h3>'+row.m+'. '+h(M[row.m-1])+'</h3>'+contents+'</section>';
 }
+
 barometerSemanticModuleMarkup=function(row){return profileV45ModuleHtml(row,profileV45Analysis().modules[row.m],true)};
 matrixModule=function(row){return barometerSemanticModuleMarkup(row)};
 barometerReportModules=function(analysis,rows){return (analysis.input.E.eligible||analysis.input.L.eligible?profileV45SharedRules(false):'')+rows.map(row=>profileV45ModuleHtml(row,analysis.modules[row.m])).join('')};
@@ -3892,16 +3977,9 @@ actualResultModel=function(){
  const state=profileV45SourceState();
  return profileV45ResultModel().map(row=>({...row,e:state.E.kind==='absent'?null:row.e,l:state.L.kind==='absent'?null:row.l}));
 };
-function profileResultsGuide(report=false){
-  const content=`<div class="results-guide-content">
-      <p>Результати опитувань працівників і керівників та організаційного чекапу показано окремо. Статус модуля підказує, що варто уточнити і де можуть знадобитися організаційні зміни.</p>
-      <p><strong>Опитування працівників і керівників.</strong> Відсоток біля статусу не означає частку респондентів і не відображає рівень психосоціальної безпеки. Він показує середню частку відповідей на твердження модуля. Наприклад, «80% сприятливих» означає, що в анкетах у середньому 80% відповідей на твердження модуля сприятливі. Біля «Ясно» показано частку сприятливих відповідей, коли їх щонайменше 75%, а несприятливих менше 15%. Біля «Бурі» показано частку несприятливих відповідей, коли їх 30% чи більше. Біля «Хмарно» показано частку несприятливих, коли їх щонайменше 15%, але менше 30%. Якщо несприятливих менше 15%, показано частку нейтральних відповідей («Частково погоджуюся, частково ні»). Якщо середні показники модуля відповідають умовам «Ясно», але відповіді на окреме твердження вказують на проблему, карта показує «Хмарно» з підписом «є проблемний аспект». У розділі «Інтерпретація» можна уточнити, якого твердження це стосується. «Туман» означає, що для висновку за модулем бракує даних, хоча анкет у групі достатньо. Так буває, коли більш ніж у половині анкет для більшості тверджень модуля обрано варіант «Не стосується моєї роботи».</p>
-      <p><strong>Організаційний чекап.</strong> «Ясно» означає, що всі практики модуля реалізовано повністю. «Буря (є суттєва прогалина)» означає, що не реалізовано принаймні дві будь-які практики модуля або хоча б одну критичну практику, яка забезпечує базовий захист від психосоціальних ризиків. «Хмарно (є окремі прогалини)» означає, що суттєвої прогалини не виявлено, але деякі практики реалізовано частково, одну некритичну не реалізовано або для однієї чи двох практик обрано варіант «Недостатньо підтверджених даних для оцінювання». Якщо варіант «Недостатньо підтверджених даних для оцінювання» обрано для трьох або більше практик модуля, карта показує «Туман». Якщо водночас виявлено суттєву прогалину, карта показує «Бурю».</p>
-    </div>`;
-  if(report)return `<section class="report-map-guide"><h2>Як читати результати</h2>${content}</section>`;
-  return `<details class="notice results-guide">
-    <summary>Як читати результати</summary>${content}
-  </details>`;
+function profileResultsGuide(report=false,sources=['E','L','P']){
+ const content='<p><b>Як використовувати результати.</b> Барометр допомагає виявити сигнали, які варто врахувати під час оцінювання психосоціальних ризиків. Перед ухваленням управлінських рішень зіставте результати з іншими джерелами інформації: даними про інциденти та скарги, кадровими показниками, результатами обговорень із працівниками тощо.</p>'+(sources.some(s=>s!=='P')?'<p><b>Опитування.</b> Смуга показує середні за модулем частки сприятливих, нейтральних і несприятливих відповідей. Барометр усереднює частки із врахованих анкет, тому показник модуля може відрізнятися від простого середнього за твердженнями. Позначка n показує кількість анкет у групі.</p><p><b>Достатність відповідей за модулем.</b> Вибір «Не стосується моєї роботи» означає, що твердження в цій анкеті залишилося без оцінки. Показник модуля розраховують, якщо щонайменше в половині зарахованих анкет відповідного блоку оцінено принаймні 3 із 5 тверджень для працівників або 2 із 3 для керівників. Загальний мінімум – 20 зарахованих анкет для блоку працівників і 10 для блоку керівників.</p><p><b>Статуси опитування.</b> «Ясно» – від 75% сприятливих і менше 15% несприятливих відповідей. «Буря» – від 30% несприятливих. «Хмарно» – решта результатів. Якщо за модулем мало б бути «Ясно», але окреме твердження показує проблему (менше 55% сприятливих або від 30% несприятливих), статус змінюється на «Хмарно». «Туман» – анкет достатньо, але застосовних відповідей для висновку бракує.</p><p><b>Результати поблизу порога.</b> Наприклад, 29% несприятливих відповідей за модулем дають «Хмарно», а 31% – «Бурю». За таких близьких показників, щоб визначити першочергові дії, подивіться, яких умов роботи стосуються несприятливі відповіді, оцініть можливі наслідки й перевірте, що показують інші джерела.</p>':'')+(sources.includes('P')?'<p><b>Організаційний чекап.</b> Смуга показує розподіл шести практик за станом реалізації. «Ясно» – усі 6 реалізовано повністю. «Буря» – не реалізовано принаймні дві практики або одну критичну. «Туман» – бракує даних про три чи більше практик і немає підстав для «Бурі». «Хмарно» – решта результатів.</p>':'');
+ return report?'<section class="report-map-guide"><h2>Як читати результати</h2>'+content+'</section>':'<details class="notice results-guide"><summary>Як читати результати</summary>'+content+'</details>';
 }
 function profileLowParticipationNote(eobj,surveyResults,report=false){
  const lowGroups=[
@@ -3932,10 +4010,14 @@ function profileLowParticipationNote(eobj,surveyResults,report=false){
  return `<details class="profile-source-note profile-low-participation-note"><summary>${title}</summary>${content}</details>`;
 }
 function profileV45WeatherMap(rows,eobj,report=false){
- const sources=profileV45AvailableColumns(eobj),labels={E:'Працівники',L:'Керівники',P:'Організаційний чекап'},sr=getSurveyResults(eobj);
- const table='<table class="'+(report?'summary-table':'weather-table')+'"><thead><tr><th>Модуль</th>'+sources.map(s=>'<th>'+labels[s]+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr><td>'+row.m+'. '+h(M[row.m-1])+'</td>'+sources.map(s=>'<td>'+(row[s.toLowerCase()]==null?'<span class="data-quality">Недостатньо даних</span>':mapStatusBadge(row[s.toLowerCase()],s,row.m,sr))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
- const tag=report?'section':'div';return '<'+tag+' class="'+(report?'summary-card report-weather-map':'weather-map')+'"><h'+(report?'2':'3')+'>Карта організаційної погоди</h'+(report?'2':'3')+'>'+profileV45SourceNotes(eobj,report).map(t=>'<p class="profile-source-note">'+h(t)+'</p>').join('')+profileLowParticipationNote(eobj,sr,report)+table+(report&&sources.includes('P')&&eobj?.scope!=='company'?'<p class="profile-source-note report-map-checkup-note">Організаційний чекап відображає стан практик на рівні компанії.</p>':'')+'</'+tag+'>'+(eobj?.scope==='company'?'':profileResultsGuide(report));
+ const sources=profileV45AvailableColumns(eobj),sr=getSurveyResults(eobj),survey=sources.some(s=>s!=='P');
+ const headings=sources.map(s=>'<th>'+PROFILE_SOURCE_NAMES[s]+'<small>'+(s==='P'?'6 практик у модулі':'n = '+sr[s.toLowerCase()].totalResponses)+'</small></th>').join('');
+ const body=rows.map(row=>'<tr><th scope="row">'+row.m+'. '+h(M[row.m-1])+'</th>'+sources.map(s=>'<td>'+profileWeatherCell(row,s,sr)+'</td>').join('')+'</tr>').join('');
+ const table='<table class="pf-map"><thead><tr><th>Модуль</th>'+headings+'</tr></thead><tbody>'+body+'</tbody></table>';
+ const legend=survey?'<p class="pf-legend"><b>Частки відповідей, %</b>'+PROFILE_CATEGORIES.map((s,i)=>'<i class="pf-key pf-color-'+i+'"></i>'+s).join('')+'</p>':'';
+ return '<section class="report-weather-map"><h2>Карта організаційної погоди</h2>'+profileV45SourceNotes(eobj,report).map(t=>'<p>'+h(t)+'</p>').join('')+(!report?profileLowParticipationNote(eobj,sr,false):'')+table+legend+(sources.includes('P')&&eobj?.scope!=='company'?'<p>Організаційний чекап відображає стан практик на рівні компанії.</p>':'')+'</section>'+profileResultsGuide(report,sources)+(report?profileLowParticipationNote(eobj,sr,true):'');
 }
+
 weatherMapHtml=profileV45WeatherMap;
 reportMapHtml=function(rows,eobj){return profileV45WeatherMap(rows,eobj,true)};
 const profileV45Dash=dash;
@@ -3947,7 +4029,7 @@ dash=function(){
  }
  const company=profileV45CompanyTarget();
  if(!canDashboard(company))return `${bar()}<div class="shell"><h2>Організаційний чекап не завершено</h2><p>Завершити чекап, щоб переглянути стан практик.</p><button class="btn ghost" data-a="home">Назад</button></div>`;
- const rows=actualResultModel();return `${bar()}<div class="shell"><div class="hero-mini"><div><p class="eyebrow">Результати організаційного чекапу</p><h2>${h(S.r.company)}</h2><p>${h(period().label)}. Рівень оцінювання: компанія.</p></div><div class="card-actions"><button class="btn ghost" data-a="home">Назад</button><button class="btn secondary" data-a="report-company">Завантажити звіт чекапу</button></div></div>${weatherMapHtml(rows,company)}${profileSummaryHtml(profileV45Analysis(),rows)}<h3 class="profile-results-heading">${PROFILE_MODULES_HEADING}</h3><div class="dashboard-grid">${rows.map(matrixModule).join('')}</div><button class="btn secondary" data-a="plan">Перейти до Плану організаційних дій</button></div>`;
+ const rows=actualResultModel();return `${bar()}<div class="shell"><div class="hero-mini"><div><p class="eyebrow">Результати організаційного чекапу</p><h2>${h(S.r.company)}</h2><p>${h(period().label)}. Рівень оцінювання: компанія.</p></div><div class="card-actions"><button class="btn ghost" data-a="home">Назад</button><button class="btn secondary" data-a="report-company">Завантажити звіт чекапу</button></div></div>${weatherMapHtml(rows,company)}${profileSummaryHtml(profileV45Analysis(),rows)}<h3 class="profile-results-heading">${PROFILE_MODULES_HEADING}</h3>${profileDetailIntro(company)}<div class="dashboard-grid">${rows.map(matrixModule).join('')}</div>${profileFollowup(company)}<button class="btn secondary" data-a="plan">Перейти до Плану організаційних дій</button></div>`;
 };
 const profileV45Home=home;
 home=function(){
@@ -4099,18 +4181,15 @@ plan=function(){
 };
 const profileV45Participation=participationText;
 participationText=function(eobj,sr){return eobj?.scope==='company'?'Рівень оцінювання: компанія. Використано відповіді організаційного чекапу.':profileV45Participation(eobj,sr)};
-const profileV45AvailableReport=buildReportHtml;
 buildReportHtml=function(eobj){
  const previous=S.env;
  try{
-  let html=profileV45AvailableReport(eobj);
-  if(eobj?.scope==='company'){
-   html=html.replace('<span>Робоче середовище</span>','<span>Рівень оцінювання</span>');
-   html=html.replace(/<div class="legend">[\s\S]*?<\/div>/,'<div class="legend"><b>Як читати статуси чекапу.</b> «Ясно» означає повну реалізацію всіх шести практик модуля; «Хмарно» - часткову реалізацію або окремі прогалини; «Буря» - суттєві прогалини за чинними правилами чекапу; «Туман» - недостатність підтверджених даних. Сприятливий чекап сам по собі не підтверджує сприятливий досвід працівників.</div>');
-  }else {
-   html=html.replace(/<div class="legend">[\s\S]*?<\/div>/,'');
-  }
-  return html;
+  S.env=eobj.id;
+  const rows=resultModel(),analysis=profileV45Analysis();
+  const context=[S.r.company,eobj.name,period().label].filter(Boolean).map(h).join(' · ');
+  const meta=[S.r.owner?'Дослідження веде: '+h(S.r.owner):'',period().start&&period().end?h(fmtDate(period().start))+' – '+h(fmtDate(period().end)):''].filter(Boolean).join(' · ');
+  const content='<h1>Аналітичний профіль Барометра</h1><p>'+context+'</p>'+(meta?'<p>'+meta+'</p>':'')+profileV45WeatherMap(rows,eobj,true)+profileSummaryHtml(analysis,rows,true)+'<h2>'+PROFILE_MODULES_HEADING+'</h2>'+profileDetailIntro(eobj)+rows.map(row=>profileV45ModuleHtml(row,analysis.modules[row.m])).join('')+profileFollowup(eobj);
+  return '<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Аналітичний профіль - результати Барометра</title><style>'+PROFILE_V45_FONT_CSS+PROFILE_LAYOUT_CSS+'body{font-family:"DejaVu Sans",Arial,sans-serif;color:#394649;line-height:1.38;margin:0}main{max-width:880px;margin:auto;padding:16px}h1,h2,h3,h4{color:#193751}h2{font-size:1.55em}p{margin:5px 0}.report-map-guide,.report-map-participation{background:#f4f1e9;border-radius:10px;padding:10px 14px;margin:10px 0}.report-map-guide h2{font-size:1.12em}.pdf-toolbar{text-align:right;padding:10px} @media print{main{padding:0}.pf-action-cols{grid-template-columns:1.1fr 1fr}}</style></head><body class="pf-report"><div class="pdf-toolbar"><button onclick="window.print()">Друк / Зберегти як PDF</button></div><main>'+content+'</main></body></html>';
  }finally{S.env=previous}
 };
 
@@ -4484,12 +4563,12 @@ function profileSummaryDataGaps(input,company){
 const PROFILE_MODULES_HEADING='Детальні результати за модулями';
 function profileSummaryHtml(analysis,rows,report=false){
  const summary=profileSummaryModel(analysis,rows),level=report?'h2':'h3',sub=report?'h3':'h4';
- const parts=[
-  ['Пріоритетні сигнали',summary.signals],
-  ['Рекомендовані першочергові дії',summary.steps]
- ];
- const body=parts.map(([title,items])=>
-  '<div class="profile-summary-part"><'+sub+'>'+title+'</'+sub+'>'+profileV45List(items)+'</div>').join('');
+ const gaps=profileSummaryDataGaps(analysis.input,analysis.input.environmentId===null);
+ const findings=new Set(gaps.map(g=>g.finding)),steps=new Set(gaps.map(g=>g.step));
+ const parts=[['Пріоритетні сигнали',summary.signals.filter(t=>!findings.has(t))],
+  ['Рекомендовані першочергові дії',summary.steps.filter(t=>!steps.has(t))],
+  ['Прогалини в даних',gaps.map(g=>[g.finding,g.step].filter(Boolean).join(' '))]];
+ const body=parts.filter(([,items])=>items.length).map(([title,items])=>'<section class="pf-summary"><'+sub+'>'+title+'</'+sub+'>'+profileV45List(items)+'</section>').join('');
  const overview=summary.overview?'<p>'+h(summary.overview)+'</p>':'';
  return '<section class="profile-executive-summary"><'+level+'>Ключові висновки та рекомендації</'+level+'>'+overview+body+'</section>';
 }
@@ -4507,7 +4586,7 @@ const PROFILE_SUMMARY_CSS=`
 `;
 if(document.createElement&&document.head){
  const style=document.createElement('style');
- style.textContent=PROFILE_SUMMARY_CSS;
+ style.textContent=PROFILE_SUMMARY_CSS+'\n'+PROFILE_LAYOUT_CSS;
  document.head.appendChild(style);
 }
 
