@@ -1339,8 +1339,9 @@ test('confidential reporting recommendation follows P15 and is shared between mo
           answer==='partial'?'Перевірити на навчальному сценарії, чи можна знайти конфіденційний канал':
           answer==='full'?'Перевірити доступність конфіденційного каналу для звернень':
           'З’ясувати у відповідальних за розгляд звернень, чи діє конфіденційний канал';
-        assert.equal(summary.split(summaryStep).length-1,1);
-        assert.equal(summary.split('Рекомендовані першочергові дії').length-1,1);
+        const isPriority=!!eOverrides.E31||answer==='no'||!!eOverrides.E15;
+        assert.equal(summary.split(summaryStep).length-1,Number(isPriority));
+        assert.equal(summary.split('Рекомендовані першочергові дії').length-1,Number(isPriority));
         const link=screen?'href="#matrix-3" data-a="open-reporting-channel">модулі 3</a>':'href="#matrix-3">модулі 3</a>';
         assert.equal(html.includes(link),!!eOverrides.E31&&moduleThree);
         assert.ok(html.includes('Під час повторного організаційного чекапу оцініть усі практики модуля'));
@@ -1352,13 +1353,13 @@ test('confidential reporting recommendation follows P15 and is shared between mo
 function summaryPriorities(html){
   const summary=html.match(/<section class="profile-executive-summary">([\s\S]*?)<\/section>/)?.[1];
   assert.ok(summary);
-  return [...summary.matchAll(/<tr><td>([^<]+)<\/td><td>([^<]+)<\/td><\/tr>/g)]
+  return [...summary.matchAll(/<tr><th scope="row" class="profile-summary-number">\d+<\/th><td>([^<]+)<\/td><td>([^<]+)<\/td><\/tr>/g)]
     .map(([,finding,step])=>({finding,step}));
 }
 
 test('profile summary keeps one action next to each signal and matches the export',()=>{
   const options={
-    eOverrides:{E15:[...Array(6).fill(1)],E31:[1],E34:[...Array(6).fill(1)],E35:[...Array(6).fill(1)]},
+    eOverrides:{E15:[...Array(6).fill(1)],E31:[1],E34:[...Array(16).fill(1)],E35:[...Array(16).fill(1)]},
     pOverrides:{P28:'no'},
   };
   const {environment}=setRuntimeScenario(options);
@@ -1378,23 +1379,51 @@ test('profile summary keeps one action next to each signal and matches the expor
   assert.doesNotMatch(JSON.stringify(priorities),/\d|відсотк|інцидентів/);
 });
 
-test('partial checkup recommendations name each practice and give a distinct way to verify it',()=>{
+test('ordinary partial practices stay in the module and P12 assesses training application',()=>{
   const pOverrides=Object.fromEntries(portal.api.P_LIST.map(({code})=>[code,'partial']));
   const {environment}=setRuntimeScenario({pOverrides});
   portal.api.render();
   const priorities=summaryPriorities(portal.app.innerHTML);
   const report=portal.api.buildReportHtml(environment);
   assert.deepEqual(priorities,summaryPriorities(report));
-  assert.equal(priorities.length,42);
-  assert.equal(new Set(priorities.map(({step})=>step)).size,42);
-  assert.ok(priorities.every(({finding,step})=>finding.includes('частково або нерівномірно')&&
-    step.includes('якої складової бракує, де її застосовують нерівномірно')));
-  const p07=priorities.find(({finding})=>finding.includes('спільний порядок для керівників команд'));
-  assert.match(p07.finding,/розподілу завдань.*обговорення навантаження.*зворотного зв’язку.*реагування на повідомлення.*за межі повноважень/);
-  assert.match(p07.step,/із працівниками й керівниками кількох команд розглянути недавні приклади/);
-  assert.equal(report.split('можна провести коротке анонімне опитування з окремим запитанням').length-1,1);
-  const noPartial=setRuntimeScenario().environment;
-  assert.doesNotMatch(portal.api.buildReportHtml(noPartial),/можна провести коротке анонімне опитування з окремим запитанням/);
+  assert.equal(priorities.length,0);
+  const module=portal.api.barometerSemanticInterpretation().modules[2];
+  assert.ok(module.problemCodes.includes('P07'));
+  assert.ok(module.problemCodes.includes('P12'));
+  assert.ok(module.sections.steps.some(({text})=>text.includes('Переглянути програму навчання й розвитку керівників команд')));
+  assert.ok(module.sections.steps.some(({text})=>text.includes('знеособлених робочих прикладах')));
+  assert.ok(module.sections.checks.some(({text})=>text.includes('погоджують, що можна перенести')));
+  assert.match(report,/Переглянути програму навчання й розвитку керівників команд/);
+});
+
+test('P40 appears in the summary only for a confirmed local gap',()=>{
+  for(const [company,local,answer,expected] of [
+    ['needs_check','needs_check','no',0],
+    ['confirmed','needs_check','partial',0],
+    ['confirmed','not_confirmed','no',0],
+    ['not_confirmed','needs_check','no',0],
+    ['confirmed','confirmed','partial',1],
+    ['confirmed','confirmed','no',1],
+    ['confirmed','confirmed','full',0],
+  ]){
+    const {environment}=setRuntimeScenario({pOverrides:{P40:answer}});
+    const checkup=portal.api.getState().r.periods[0].checkup;
+    checkup.p40Risk=company;
+    checkup.p40ApplicabilityByEnvironment={[environment.id]:local};
+    assert.equal(summaryPriorities(portal.api.buildReportHtml(environment)).length,expected);
+    if(company!=='not_confirmed'&&local==='needs_check')assert.match(portal.api.barometerSemanticInterpretation().modules[7].sections.steps.map(x=>x.text).join(' '),/з’ясувати, чи виникає ризик/i);
+  }
+});
+
+test('storm leads the numbered summary while ordinary cloudy issues stay in their modules',()=>{
+  const {environment}=setRuntimeScenario({eOverrides:{E09:1,E26:1,E34:1},pOverrides:{P01:'no',P02:'no'}});
+  const report=portal.api.buildReportHtml(environment);
+  const priorities=summaryPriorities(report);
+  assert.equal(priorities.length,2);
+  assert.ok(priorities.every(({finding})=>finding.startsWith('За організаційним чекапом')));
+  assert.match(report,/profile-summary-number">1<\/th>/);
+  assert.match(report,/profile-summary-number">2<\/th>/);
+  assert.match(report,/звичний обсяг роботи не завжди вдається/);
 });
 
 test('combined survey and partial checkup signals keep the practice-specific verification',()=>{
@@ -1410,10 +1439,9 @@ test('combined survey and partial checkup signals keep the practice-specific ver
 test('summary groups workload findings when a single verification covers both',()=>{
   const {environment}=setRuntimeScenario({eOverrides:{E09:1,E26:1,E22:1}});
   const priorities=summaryPriorities(portal.api.buildReportHtml(environment));
-  assert.equal(priorities.length,2);
+  assert.equal(priorities.length,1);
   assert.ok(priorities.some(({finding,step})=>finding.includes('навантаження')&&
-    finding.includes('звичний обсяг роботи')&&step.includes('погоджені строки')));
-  assert.ok(priorities.some(({finding})=>/гнучк|регулювати/.test(finding)));
+    finding.includes('звичний обсяг роботи')&&step.includes('поточні пріоритети, строки й ресурси')));
 });
 
 test('summary retains all critical checkup gaps and works with the checkup alone',()=>{

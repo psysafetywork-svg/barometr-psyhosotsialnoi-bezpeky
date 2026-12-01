@@ -3438,7 +3438,7 @@ function profileV45BuildUnits(input,routes){
     u.codes=[...part.codes];u.route=part.route||routes[part.routeCode];
     for(const c of part.codes){if(c[0]!=='P')routes[c]=u.route;const repeat=profileV45Repeat(input,c);if(repeat)u.checks.push(repeat)}
     if(p12Scenario==='P12-S2'&&name==='management-review'){
-     u.steps=['Включити розгляд таких ситуацій до регулярної перевірки роботи керівників команд.'];
+     u.steps=['Включити такі ситуації до регулярного розгляду того, як у командах розподіляють навантаження та виконують погоджені рішення.'];
     }
     if(p12Scenario==='P12-S2'&&name==='team-workload-resources'){
      u.steps=['Розглянути з працівниками й керівниками команд недавні випадки, коли команді доручали додаткові завдання. З’ясувати, яку роботу команда вже мала виконати. Визначити, яких ресурсів бракувало. Погодити, що змінити в обсязі роботи або строках і чи потрібні додаткові ресурси.'];
@@ -3573,6 +3573,19 @@ function profileV45BuildUnits(input,routes){
   const check=input.P.answers[p.code]!=='insufficient'?[PROFILE_EMPTY_CHECKUP_STEP]:
    p.code==='P23'||p.code==='P24'?profileV45Copy('P23-P24-CHECK','Перевірка '+(p.code==='P23'?'А':'Б')):[profileCheckupConfirmation(p.code).step];
   const u=profileV45Unit(p.code,check,[`В організаційному чекапі уточнено, чи ${profileCheckupConfirmation(p.code).question}. Відповідь оновлено за результатами перевірки.`],[],'verify:'+p.code);u.profileOnly=true;add(u);
+ }
+ if(input.P.done&&['no','partial'].includes(p12)){
+  const review=units.find(unit=>unit.codes.includes('P12')&&unit.route);
+  if(review){
+   if(p12Scenario!=='P12-S2'){
+    review.steps[0]='Разом із працівниками й керівниками розглянути кілька недавніх робочих ситуацій. З’ясувати, які труднощі компанія виявила, які рішення ухвалила та чи допомогли вони. Використати наявні підсумки командних обговорень і знеособлений зворотний зв’язок.';
+   }
+   review.steps.push(
+    'Переглянути програму навчання й розвитку керівників команд. З’ясувати, чи передбачає вона практичне відпрацювання розподілу навантаження, конструктивного зворотного зв’язку, підтримки працівників і реагування на складні ситуації, зокрема повідомлення про неприйнятну поведінку.',
+    'Через певний час після навчання на знеособлених робочих прикладах і за узагальненим зворотним зв’язком від працівників та керівників перевірити, які підходи застосовують у командах і що цьому заважає. Визначити, що потрібно змінити в програмі та які перешкоди в організації роботи усунути, зокрема щодо повноважень, часу чи ресурсів.'
+   );
+   review.checks.push('Для пріоритетних тем є знеособлені приклади застосування навичок після навчання. Наприклад, коли команді додають завдання, переглядають поточні пріоритети й погоджують, що можна перенести. Визначено, що потрібно змінити в навчанні та в умовах застосування навичок.');
+  }
  }
  profileV45ConsolidateM2(units,input,p12Scenario);
  // The selected method already explains neutral clarification and protects anonymity.
@@ -4553,7 +4566,7 @@ const PROFILE_PARTIAL_PRACTICES={
  P09:['практичну підготовку керівників до підтримки команд, управління навантаженням, складних розмов і реагування на неприйнятну поведінку','зіставити зміст і охоплення останнього навчання з робочими ситуаціями, у яких керівникам потрібні ці навички'],
  P10:['надання керівникам орієнтирів щодо спеціалізованої підтримки для працівників, меж ролі та конфіденційності','на навчальному сценарії перевірити, чи керівники знають межі своєї ролі, куди скерувати працівника і яку інформацію можна передати'],
  P11:['регулярні індивідуальні зустрічі щодо навантаження, пріоритетів, труднощів і підтримки','звірити проведення зустрічей та узагальнені відгуки працівників і керівників про те, які робочі питання вдається обговорити й вирішити'],
- P12:['регулярну перевірку роботи керівників із командами та реагування на виявлені прогалини','переглянути останню перевірку роботи керівників і з’ясувати, чи охопила вона підтримку, зворотний зв’язок, навантаження та реагування на складні ситуації і які рішення виконано'],
+ P12:['перевірку того, як у командах розподіляють навантаження, надають зворотний зв’язок, підтримують працівників і реагують на складні ситуації, та виконання рішень за виявленими проблемами','разом із працівниками й керівниками розглянути недавні робочі ситуації та з’ясувати, які труднощі компанія виявила, які рішення ухвалила і чи допомогли вони'],
  P13:['правила поважної взаємодії, розпізнавання дискримінації, мобінгу й домагань та захист від негативних наслідків повідомлення','звірити правила з навчальними сценаріями порушень та конфіденційно з’ясувати, чи працівники розуміють, яка поведінка неприйнятна та який захист передбачено'],
  P14:['безпечне обговорення в командах запитань, помилок, ризиків і пропозицій','розглянути з працівниками знеособлені приклади обговорень і з’ясувати, які питання вдається порушувати без звинувачення чи приниження'],
  P15:['конфіденційний канал для повідомлень про неприйнятну поведінку поза лінією прямого підпорядкування','перевірити на навчальному сценарії, чи можна знайти конфіденційний канал для повідомлень про неприйнятну поведінку, скористатися ним без звернення до свого керівника й отримати відповідь зі збереженням конфіденційності'],
@@ -4717,28 +4730,33 @@ function profileSummarySurveyAction(input,codes){
 }
 
 function profileSummaryModel(analysis,rows){
- const {input,routes}=analysis;
+ const {input}=analysis;
  const company=input.environmentId===null;
  const survey=profileSummarySurveyCodes(input,rows);
  const practices=new Set(input.P.done?P_LIST.map(({code})=>code).filter(code=>
-  ['no','partial'].includes(input.P.answers[code])&&!(code==='P40'&&input.P.p40Known&&!input.P.p40Applicable)):[]);
- const critical=code=>input.P.answers[code]==='no'&&(CRITICAL_P.has(code)||(code==='P40'&&input.P.p40Applicable));
+  ['no','partial'].includes(input.P.answers[code])&&(code!=='P40'||input.P.p40Applicable)):[]);
+ const critical=code=>code==='P40'?input.P.p40Applicable:input.P.answers[code]==='no'&&CRITICAL_P.has(code);
  const priorities=[];
- let hasPartialPractice=false;
+ const statusByModule=new Map(rows.map(row=>[row.m,row]));
+ const sourceStatus=code=>statusByModule.get(BAROMETER_ALGORITHM_SPEC.signals[code]?.module)?.[code[0].toLowerCase()];
+ const hasStorm=rows.some(row=>[row.e,row.l,row.p].includes('Буря'));
+ const urgentSurveyCodes=['E15','E30','E34','E35','L20'];
  const sentence=text=>text.charAt(0).toLocaleUpperCase('uk')+text.slice(1).replace(/[.!?]+$/u,'')+'.';
  const add=(surveyCodes,practiceCodes,step,finding)=>{
   const surveyEvidence=surveyCodes.filter(code=>survey.delete(code));
   const practiceEvidence=practiceCodes.filter(code=>practices.delete(code));
   if(!surveyEvidence.length&&!practiceEvidence.length)return;
-  hasPartialPractice ||= practiceEvidence.some(code=>input.P.answers[code]==='partial');
   const description=finding||[profileSummarySurveyFinding(input,surveyEvidence),profileSummaryPracticeFinding(input,practiceEvidence)].filter(Boolean).join(', а ');
-  const storm=surveyEvidence.some(code=>input.branches[code]==='negative'&&
-   input[code[0]].qualityModules?.[BAROMETER_ALGORITHM_SPEC.signals[code].module]?.status==='Буря');
-  const discrepancy=practiceEvidence.some(code=>(PROFILE_V45_LINKS[code]||[]).some(link=>input.branches[link]==='favorable'))||
-   (input.P.done&&Object.entries(PROFILE_V45_LINKS).some(([code,links])=>input.P.answers[code]==='full'&&
-    links.some(link=>surveyEvidence.includes(link)&&profileV45Problem(input,link))));
+  const storm=surveyEvidence.some(code=>sourceStatus(code)==='Буря'&&profileV45Problem(input,code))||
+   practiceEvidence.some(code=>sourceStatus(code)==='Буря'&&input.P.answers[code]==='no');
+  const evidence=[...surveyEvidence,...practiceEvidence];
+  const sources=new Set(evidence.map(code=>code[0]));
+  const cloudy=evidence.some(code=>sourceStatus(code)==='Хмарно');
+  const urgent=surveyEvidence.some(code=>urgentSurveyCodes.includes(code)&&input[code[0]].metrics[code]?.unfavorable>0);
+  const recurringWorkload=['E09','E26'].every(code=>surveyEvidence.includes(code)&&input.E.metrics[code]?.unfavorable>0);
   priorities.push({finding:sentence(description),step:sentence(step),safety:surveyEvidence.includes('E31'),
-   critical:practiceEvidence.some(critical),storm,discrepancy,support:new Set([...surveyEvidence,...practiceEvidence].map(code=>code[0])).size});
+   critical:practiceEvidence.some(critical),storm,cloudy,urgent:urgent||recurringWorkload,support:sources.size,
+   partial:practiceEvidence.some(code=>input.P.answers[code]==='partial')});
  };
 
  const channel=input.P.done?input.P.answers.P15:undefined;
@@ -4779,9 +4797,17 @@ function profileSummaryModel(analysis,rows){
   input.P.answers.P42==='partial'?profileSummaryPartialAction('P42'):emergencyCheck;
  add(emergencySurvey,['P42'],emergencyStep,emergencyFinding);
 
- if(practices.has('P40')&&!input.P.p40Known&&input.P.answers.P40==='no'){
-  add([],['P40'],'З’ясувати з працівниками, чи є в їхній роботі контакти з клієнтами, підрядниками або іншими третіми особами, пов’язані з ризиком агресії, насильства чи домагань',
-   'Актуальність ризику агресії, насильства або домагань з боку третіх осіб для цього робочого середовища ще не визначено');
+ // Group concrete observations only when one first action addresses them.
+ const sharedChecks=[
+  {survey:['E09','E26'],practice:'P31',step:'На недавньому прикладі додавання завдань звірити, як команда переглянула поточні пріоритети, строки й ресурси'},
+  {survey:['E05','E24','L14'],practice:'P29',step:'На прикладі недавньої зміни звірити, коли працівники й керівники отримали інформацію та як пропозиції команд розглянули до ухвалення рішення'},
+  {survey:['E11','E12','L09'],practice:'P14',step:'За знеособленими прикладами перевірити, як у командах приймають повідомлення про проблеми чи помилки і який наступний крок пропонують працівникам'},
+  {survey:['E27','E28'],practice:'P32',step:'На прикладах кількох робочих днів зіставити графіки та домовленості про зв’язок із фактичними перервами й можливістю відпочити після роботи'}
+ ];
+ for(const group of sharedChecks){
+  const codes=group.survey.filter(code=>survey.has(code)&&profileV45Problem(input,code));
+  const practiceCodes=practices.has(group.practice)?[group.practice]:[];
+  if(codes.length&&codes.length+practiceCodes.length>1)add(codes,practiceCodes,group.step);
  }
 
  for(const code of practices){
@@ -4793,30 +4819,28 @@ function profileSummaryModel(analysis,rows){
    p28Absent?'організаційний чекап показав, що компанія не залучає працівників до оцінювання психосоціальних ризиків і вибору заходів':'');
  }
 
- if(survey.has('E09')&&survey.has('E26')&&routes.E09==='M6-A1'){
-  add(['E09','E26'],[],'Звірити на недавньому робочому прикладі обсяг доручених завдань, погоджені строки й доступний час команди');
- }
- if(analysis.units.some(unit=>unit.id==='shared-consultation')){
-  add(['E05','E24'],[],'На прикладі недавньої робочої зміни перевірити, коли працівникам повідомили про неї і чи мали вони можливість висловитися до ухвалення рішення');
- }
  add(['E30'],[],'Перевірити на шляху від запису до отримання психологічної допомоги, хто має доступ до інформації про звернення працівника');
- for(const unit of analysis.units.filter(unit=>unit.method)){
-  const codes=unit.codes.filter(code=>survey.has(code));
-  if(codes.length)add(codes,[],profileSummarySurveyAction(input,codes));
- }
  for(const code of survey)add([code],[],profileSummarySurveyAction(input,[code]));
 
- priorities.sort((a,b)=>Number(b.safety)-Number(a.safety)||Number(b.critical)-Number(a.critical)||Number(b.storm)-Number(a.storm)||
-  Number(b.support>1||b.discrepancy)-Number(a.support>1||a.discrepancy)||b.support-a.support);
- return {overview:company&&input.P.done?'Висновок ґрунтується на організаційному чекапі компанії.':'',priorities,hasPartialPractice};
+ const selected=priorities.filter(item=>item.safety||item.critical||
+  (hasStorm?item.storm:item.cloudy&&(item.urgent||item.support>1)));
+ selected.sort((a,b)=>Number(b.safety)-Number(a.safety)||Number(b.critical)-Number(a.critical)||
+  Number(b.storm)-Number(a.storm)||Number(b.urgent)-Number(a.urgent)||b.support-a.support);
+ const mandatoryCount=selected.filter(item=>item.safety||item.critical).length;
+ const summary=selected.slice(0,Math.max(5,mandatoryCount));
+ return {
+  overview:company&&input.P.done?'Висновок ґрунтується на організаційному чекапі компанії.':'',
+  priorities:summary,
+  hasPartialPractice:summary.some(item=>item.partial)
+ };
 }
 
 const PROFILE_MODULES_HEADING='Детальні результати за модулями';
 function profileSummaryHtml(analysis,rows,report=false){
  const {overview,priorities,hasPartialPractice}=profileSummaryModel(analysis,rows),level=report?'h2':'h3';
  const body=priorities.length?'<table class="profile-summary-priorities"><thead><tr>'+
-  '<th scope="col">Пріоритетні сигнали</th><th scope="col">Рекомендовані першочергові дії</th></tr></thead><tbody>'+
-  priorities.map(({finding,step})=>'<tr><td>'+h(finding)+'</td><td>'+h(step)+'</td></tr>').join('')+'</tbody></table>':
+  '<th scope="col" class="profile-summary-number">№</th><th scope="col">Пріоритетні сигнали</th><th scope="col">Рекомендовані першочергові дії</th></tr></thead><tbody>'+
+  priorities.map(({finding,step},index)=>'<tr><th scope="row" class="profile-summary-number">'+(index+1)+'</th><td>'+h(finding)+'</td><td>'+h(step)+'</td></tr>').join('')+'</tbody></table>':
   '<p>За доступними результатами першочергових сигналів не виявлено.</p>';
  return '<section class="profile-executive-summary"><'+level+'>Ключові висновки та рекомендації</'+level+'>'+
   (overview?'<p>'+h(overview)+'</p>':'')+body+
@@ -4826,8 +4850,9 @@ const PROFILE_SUMMARY_CSS=`
 .profile-executive-summary{margin:18px 0 24px;padding:18px 20px;border:1px solid #ddd8d0;border-radius:16px;background:#fff}
 .profile-executive-summary>h2,.profile-executive-summary>h3{margin:0 0 12px}
 .profile-summary-priorities{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left}
-.profile-summary-priorities th,.profile-summary-priorities td{width:50%;padding:9px 10px;overflow-wrap:anywhere;vertical-align:top}
+.profile-summary-priorities th,.profile-summary-priorities td{padding:9px 10px;overflow-wrap:anywhere;vertical-align:top}
 .profile-summary-priorities th{background:#edf0f0;color:#183752}
+.profile-summary-priorities .profile-summary-number{width:2.5em;text-align:center;padding-inline:4px}
 .profile-summary-priorities td{border-bottom:1px solid #ddd8d0}
 .profile-summary-priorities tr{break-inside:avoid}
 .profile-summary-note{margin:10px 0 0}
