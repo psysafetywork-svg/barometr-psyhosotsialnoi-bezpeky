@@ -1335,7 +1335,8 @@ test('confidential reporting recommendation follows P15 and is shared between mo
         const summaryStart=html.indexOf('class="profile-executive-summary"');
         const summaryEnd=html.indexOf('Детальні результати за модулями',summaryStart);
         const summary=html.slice(summaryStart,summaryEnd);
-        const summaryStep=answer==='no'?'Запровадити конфіденційний канал для повідомлень':
+        const summaryStep=eOverrides.E31?'Разом із працівниками або їхніми представниками оцінити':
+          answer==='no'?'Запровадити конфіденційний канал для повідомлень':
           answer==='partial'?'Перевірити на навчальному сценарії, чи можна знайти конфіденційний канал':
           answer==='full'?'Перевірити доступність конфіденційного каналу для звернень':
           'З’ясувати у відповідальних за розгляд звернень, чи діє конфіденційний канал';
@@ -1368,10 +1369,8 @@ test('profile summary keeps one action next to each signal and matches the expor
   const priorities=summaryPriorities(portal.app.innerHTML);
   assert.deepEqual(priorities,summaryPriorities(portal.api.buildReportHtml(environment)));
   assert.equal(priorities.length,3);
-  assert.deepEqual(priorities[0],{
-    finding:'У відповідях працівників є сигнали про неприйнятне ставлення та побоювання щодо наслідків повідомлення про нього.',
-    step:'Перевірити доступність конфіденційного каналу для звернень щодо неприйнятної поведінки та порядок захисту від негативних наслідків звернення.',
-  });
+  assert.equal(priorities[0].finding,'У відповідях працівників є сигнали про неприйнятне ставлення та побоювання щодо наслідків повідомлення про нього.');
+  assert.match(priorities[0].step,/у яких робочих ситуаціях, у яких формах і з боку кого.*політику запобігання.*конфіденційний канал.*неупереджений розгляд.*захист від негативних наслідків.*практичному навчанні/);
   const emergency=priorities.find(({step})=>step.includes('отримують оповіщення'));
   assert.match(emergency.finding,/прямої загрози.*отримати офіційні вказівки.*залишатися в безпеці/);
   const checkup=priorities.find(({step})=>step.startsWith('Запросити працівників'));
@@ -1387,7 +1386,7 @@ test('summary uses the approved wording only for the two survey signals and a pa
   assert.deepEqual(priorities,summaryPriorities(portal.api.buildReportHtml(environment)));
   assert.deepEqual(priorities,[{
     finding,
-    step:'За знеособленими прикладами перевірити, як у командах приймають повідомлення про проблеми чи помилки і який наступний крок пропонують працівникам.',
+    step:'Запровадити в командах спільний порядок реагування на повідомлення про робочі проблеми, незгоду чи помилки. Керівники мають вислухати працівника без осуду, погодити наступний крок і повідомити йому про результат.',
   }]);
   const withManagers=setRuntimeScenario({eOverrides:{E11:1,E12:1},lOverrides:{L09:1},pOverrides:{P14:'partial'}});
   const combined=summaryPriorities(portal.api.buildReportHtml(withManagers.environment))[0].finding;
@@ -1454,17 +1453,30 @@ test('combined survey and partial checkup signals keep the practice-specific ver
   const priorities=summaryPriorities(portal.api.buildReportHtml(environment));
   assert.equal(priorities.length,2);
   const channel=priorities.find(({finding})=>finding.includes('конфіденційний канал'));
-  assert.match(channel.step,/навчальному сценарії.*без звернення до свого керівника.*захисту від негативних наслідків/);
+  assert.match(channel.step,/конфіденційний канал поза прямою лінією підпорядкування.*захист від негативних наслідків.*практичному навчанні/);
   const readiness=priorities.find(({finding})=>finding.includes('порядок оповіщення'));
   assert.match(readiness.step,/під час тренування.*оповіщення.*отримують допомогу.*якої складової бракує/i);
 });
 
-test('summary groups workload findings when a single verification covers both',()=>{
+test('summary combines the workload signals with a joint change to work planning',()=>{
   const {environment}=setRuntimeScenario({eOverrides:{E09:1,E26:1,E22:1}});
   const priorities=summaryPriorities(portal.api.buildReportHtml(environment));
   assert.equal(priorities.length,1);
   assert.ok(priorities.some(({finding,step})=>finding.includes('навантаження')&&
-    finding.includes('звичний обсяг роботи')&&step.includes('поточні пріоритети, строки й ресурси')));
+    finding.includes('звичний обсяг роботи')&&step.includes('що відкласти чи перерозподілити')&&step.includes('переглядає строк або обсяг роботи')));
+});
+
+test('summary recommends organizational actions for concerns about pay and access',()=>{
+  const {environment}=setRuntimeScenario({eOverrides:{E16:1,E18:1,E19:1}});
+  portal.api.render();
+  const priorities=summaryPriorities(portal.app.innerHTML);
+  assert.deepEqual(priorities,summaryPriorities(portal.api.buildReportHtml(environment)));
+  const pay=priorities.find(({finding})=>finding.includes('оплату несправедливою'));
+  assert.match(pay.step,/оцінити роботи за єдиними критеріями.*усунути виявлені необґрунтовані відмінності в оплаті за роботу рівної цінності/i);
+  const access=priorities.find(({finding})=>finding.includes('однаковий доступ'));
+  assert.match(access.finding,/працівники, які виконують подібні завдання, не завжди мають однаковий доступ/);
+  assert.match(access.step,/інструкції, робочі дані та інструменти.*Надати до них доступ.*призначити відповідального/);
+  assert.doesNotMatch(access.finding+' '+access.step,/схожих ролях|команди, зміни/);
 });
 
 test('summary retains all critical checkup gaps and works with the checkup alone',()=>{
@@ -1574,7 +1586,7 @@ test('approved E31 recommendations distinguish missing, neutral, and adverse ans
   const {environment}=setRuntimeScenario({eOverrides:{E31:1},pOverrides:{P13:'no',P15:'no'}});
   const report=portal.api.buildReportHtml(environment);
   assert.match(report,/за організаційним чекапом бракує правил поважної взаємодії/);
-  assert.match(report,/Погодити правила реагування на неприйнятну поведінку, які визначають конфіденційний канал/);
+  assert.match(report,/запровадити або оновити політику запобігання й заходи для виявлених ситуацій.*конфіденційний канал поза прямою лінією підпорядкування/);
   assert.doesNotMatch(report,/за твердженням про справедливе ставлення незалежно від особистих обставин \(модуль 4, E20\)/);
 });
 
