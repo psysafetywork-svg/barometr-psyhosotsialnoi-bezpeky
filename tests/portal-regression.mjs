@@ -914,7 +914,7 @@ for(const [name,overrides,positive,negative,missing] of [
 test('F02 partial NA remains visible even with no adverse signals',()=>{const {environment}=setRuntimeScenario({eOverrides:{E13:'NA'}});const a=portal.api.barometerSemanticInterpretation(),m=a.modules[3];assert.equal(a.input.branches.E13,'applicability');assert.ok(!m.problemCodes.includes('E13'));assert.match(m.sections.alignment.join(' '),/обрали «Не стосується моєї роботи»/);assert.match(portal.api.buildReportHtml(environment),/обрали «Не стосується моєї роботи»/);});
 for(const [code,id,terms] of [
   ['E09','M2-D1',[/поточне навантаження/,/строк, пріоритет, обсяг або розподіл/]],
-  ['E10','M2-D2',[/управлінських рішень/,/ризики/]],
+  ['E10','M2-D2',[/недавніх рішень/,/ризики/]],
   ['E14','M3-D1',[/бути собою/,/взаємодії чи організації/]],
   ['L04','M2-D3',[/кількість прямих підлеглих/,/інші робочі обов’язки/]],
   ['L06','M2-D4',[/бюджету, обладнання/,/рішення іншого рівня/]],
@@ -1799,4 +1799,26 @@ test('the fairness wording update migrates only exact generated clauses in saved
   assert.equal(generated.priority,'Високий');
   assert.equal(manual.action,title);
   assert.equal(manual.description,earlier);
+});
+
+test('E10 safety wording agrees across the profile, action card and XLSX',async()=>{
+ const {environment}=setSurveyIssueScenario('E10');
+ const a=portal.api.barometerSemanticInterpretation();
+ const action=a.actions.find(x=>x.id==='M2-D2');
+ const title="З’ясувати, як під час ухвалення управлінських рішень враховують безпеку та здоров’я працівників",aspect="Урахування безпеки та здоров’я працівників в управлінських рішеннях",step1="Розглянути кілька недавніх рішень щодо строків, навантаження або організації роботи.",step2="З’ясувати, хто ухвалював рішення, що на той момент було відомо про ризики для працівників, як ці ризики врахували та чи могли працівники повідомити про них до ухвалення рішення.",check="На конкретних прикладах зафіксовано, які ризики для безпеки та здоров’я працівників врахували, які залишилися поза увагою і чи потрібно уточнити порядок ухвалення таких рішень.";
+ assert.equal(action.title,title);
+ const group=portal.api.profileV45ActionGroups(a.modules[2]).find(g=>g.id==='M2-D2');
+ for(const step of [step1,step2])assert.ok(group.steps.some(x=>x.text===step));
+ assert.ok(group.checks.some(x=>x.text===check));
+ const report=portal.api.buildReportHtml(environment);
+ for(const text of [title,step1,step2,check])assert.ok(report.includes(text),text);
+ assert.doesNotMatch(report,/безпечність роботи/i);
+ const button={dataset:{a:'add-routed-action',m:'2',target:'M2-D2'},replaceWith(){}};
+ await portal.listeners.get('click')({target:{closest(){return button}}});
+ const [card]=portal.api.getState().r.plan;
+ assert.equal(card.action,title);assert.equal(card.aspect,aspect);
+ assert.ok(card.description.includes(step1)&&card.description.includes(step2));
+ assert.ok(card.indicator.includes(check));assert.doesNotMatch(card.indicator,/E10|безпечність роботи/);
+ const xlsx=Buffer.from(portal.api.planXlsxBytes(portal.api.planRows()));
+ for(const text of [aspect,title,step1,step2,check])assert.ok(xlsx.includes(Buffer.from(text)),text);
 });
