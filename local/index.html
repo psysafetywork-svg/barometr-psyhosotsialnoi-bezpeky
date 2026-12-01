@@ -1045,7 +1045,7 @@ function zipStored(files){
   out.set(end,pos);return out
 }
 function planXlsxBytes(rows){
-  const widths=[22,24,48,38,58,16,22,18,50,18],lastCol=xlsxColName(Math.max(0,(rows[0]?.length||1)-1));
+  const widths=[22,24,48,38,58,16,22,18,50,18,42],lastCol=xlsxColName(Math.max(0,(rows[0]?.length||1)-1));
   const cols=widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('');
   const rowXml=rows.map((row,ri)=>`<row r="${ri+1}">${row.map((v,ci)=>{
     const ref=xlsxColName(ci)+(ri+1),style=ri===0?1:2;
@@ -1067,8 +1067,8 @@ function planXlsxBytes(rows){
   ])
 }
 function planRows(){
-  return [['Робоче середовище','Модуль','Проблемний аспект','Організаційна дія','Опис дії','Пріоритетність','Відповідальний','Термін реалізації','Показник виконання','Статус'],
-    ...profileV45ExportPlan().map(x=>[x.envId?((period().envs||[]).find(e=>e.id===x.envId)?.name||'Невідоме середовище'):'Загальна дія',x.module,x.aspect,x.action,x.description||'',x.priority||'',x.owner||'',x.due||'',x.indicator||'',x.status])]
+  return [['Робоче середовище','Модуль','Проблемний аспект','Організаційна дія','Опис дії','Пріоритетність','Відповідальний','Термін реалізації','Показник виконання','Статус','Підстава'],
+    ...profileV45ExportPlan().map(x=>[x.envId?((period().envs||[]).find(e=>e.id===x.envId)?.name||'Невідоме середовище'):'Загальна дія',x.module,x.aspect,x.action,x.description||'',x.priority||'',x.owner||'',x.due||'',x.indicator||'',x.status,profileV45PlanSourceLabels(x).join(' · ')])]
 }
 function downloadPlanXlsx(){
   const rows=planRows();
@@ -1457,6 +1457,7 @@ function comboText(e,l,p){
 
 function modal(){
   let m=S.modal;if(!m)return'';
+  if(m.t==='plan-recommendation-review')return profileV45PlanReviewMarkup(m);
   if(m.t==='replace-research')return `<div class="modal-backdrop"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="replace-title">
     <h3 id="replace-title">Почати нове дослідження?</h3>
     <p>У цьому браузері вже збережено дослідження «${h(m.existing?.company||'Без назви')}». Після збереження нового дослідження попереднє буде замінено.</p>
@@ -1656,6 +1657,10 @@ document.addEventListener('click',async e=>{
   }
   if(a==='add-env')S.modal={t:'env'};
   if(a==='edit-env')S.modal={t:'env',edit:true,e:env(b.dataset.id)};
+  if(a==='close'&&S.modal?.t==='plan-recommendation-review'){
+    const {moduleId}=S.modal;
+    S.modal=null;profileV45RenderPlanReview(moduleId);return;
+  }
   if(a==='close')S.modal=null;
   if(a==='save-env'){
     let name=$('#en').value.trim();
@@ -1825,11 +1830,40 @@ document.addEventListener('click',async e=>{
     if(card&&card.scrollIntoView)card.scrollIntoView({behavior:'smooth',block:'start'});
     return;
   }
+  if(a==='review-plan-recommendation'){
+    const moduleId=+b.dataset.m,target=b.dataset.target,card=planAction(moduleId,target);
+    const draft=profileV45PlanDraft(moduleId,target);
+    if(!card||!draft||!profileV45PlanReviewFields(card,draft.text).length)return;
+    S.modal={t:'plan-recommendation-review',moduleId,target,cardId:card.id,draft};
+    profileV45RenderPlanReview(moduleId);
+    return;
+  }
+  if(a==='apply-plan-recommendation'){
+    const review=S.modal;
+    if(review?.t!=='plan-recommendation-review')return;
+    const card=planAction(review.moduleId,review.target);
+    if(card?.id!==review.cardId)return;
+    const updates=profileV45PlanReviewFields(card,review.draft.text)
+      .filter(({key})=>$('#plan-recommendation-'+key)?.checked);
+    if(!updates.length)return alert('Оберіть щонайменше одне поле для оновлення.');
+    card.profileRecommendation={...card.profileRecommendation};
+    for(const {key,value} of updates){
+      card[key]=value;
+      card.profileRecommendation[key]=value;
+    }
+    if(Object.keys(PROFILE_V45_PLAN_FIELDS).every(key=>card[key]===review.draft.text[key])){
+      card.basisSources=review.draft.sources;
+      card.basisCodes=review.draft.codes;
+      card.aspect=review.draft.aspect;
+    }
+    save();S.modal=null;profileV45RenderPlanReview(review.moduleId);
+    return;
+  }
   if(a==='add-routed-action'){
     const moduleId=+b.dataset.m,target=b.dataset.target,x=profileV45PlanDraft(moduleId,target);
     if(x){
       if(planHasAction(moduleId,target)){b.textContent='Уже додано';b.disabled=true;return}
-      S.r.plan.push({id:uid('a'),periodId:period().id,envId:S.env,sourceTarget:target,module:M[moduleId-1],aspect:x.aspect,action:x.title,description:x.description,priority:'',status:'Не розпочато',indicator:x.indicator,basisSources:x.sources,basisCodes:x.codes,originView:S.env==null?'company-checkup':'environment-profile',originProfileSources:[...profileV45CurrentProfileSources()],originEnvironmentId:S.env||null});
+      S.r.plan.push({id:uid('a'),periodId:period().id,envId:S.env,sourceTarget:target,module:M[moduleId-1],aspect:x.aspect,...x.text,profileRecommendation:{...x.text},priority:'',status:'Не розпочато',basisSources:x.sources,basisCodes:x.codes,originView:S.env==null?'company-checkup':'environment-profile',originProfileSources:[...profileV45CurrentProfileSources()],originEnvironmentId:S.env||null});
       save();
       const replacement=document.createElement('span');
       replacement.className='data-quality';
@@ -3923,15 +3957,16 @@ function profileV45KnownPlanLines(){
  known.add('Підтверджено наявність і застосування саме виправленої складової практики.');
  return known;
 }
+const PROFILE_V45_PLAN_FIELDS={action:'Назва дії',description:'Опис дії',indicator:'Показник виконання'};
 let profileV45PlanKnown;
 function profileV45RefreshPlanText(r){
  if(!r?.plan?.length)return r;
  profileV45PlanKnown??=profileV45KnownPlanLines();
  for(const card of r.plan){
   if(!card.sourceTarget)continue;
-  if(card.sourceTarget==='M4-A1'&&card.action==='Перевірити обґрунтованість оплати за працю рівної цінності')card.action=PROFILE_V45_PLAN_CORRECTIONS[card.action];
+  if(typeof card.profileRecommendation?.action!=='string'&&card.sourceTarget==='M4-A1'&&card.action==='Перевірити обґрунтованість оплати за працю рівної цінності')card.action=PROFILE_V45_PLAN_CORRECTIONS[card.action];
   for(const field of ['description','indicator']){
-   if(typeof card[field]!=='string')continue;
+   if(typeof card[field]!=='string'||typeof card.profileRecommendation?.[field]==='string')continue;
    card[field]=card[field].split('\n').map(line=>{
     // Recognise the former generated conversation template; change punctuation only.
     if(/^\s*(?:•\s*)?Запропонувати короткі добровільні конфіденційні розмови: з працівниками щодо таких питань, як /.test(line)&&line.includes('; з керівниками команд щодо таких питань, як ')&&line.includes('Заздалегідь пояснити доступ до інформації; у висновках не називати учасників і не з’ясовувати, хто як відповів в анкеті.'))return line.replace('конфіденційні розмови: з працівниками','конфіденційні розмови з працівниками').replace('; з керівниками команд щодо таких питань, як ',' та з керівниками команд щодо таких питань, як ');
@@ -4002,26 +4037,57 @@ function profileV45ActionGroups(mod){
  const isUrgent=item=>item.steps.some(step=>step.text.startsWith('Забезпечити негайний захист'));
  return [...groups.filter(isUrgent),...groups.filter(item=>!isUrgent(item))];
 }
+function profileV45ActionChecks(checks){return checks.filter(check=>check.kind!=='repeat-rule')}
+function profileV45PlanText({title,steps,checks}){
+ const bulletList=entries=>entries.map(({text})=>'• '+text).join('\n');
+ return {action:title,description:bulletList(steps),indicator:bulletList(profileV45ActionChecks(checks))};
+}
 function profileV45PlanDraft(moduleId,id){
- const {input,modules}=profileV45Analysis(),module=modules[moduleId];
+ const {modules}=profileV45Analysis(),module=modules[moduleId];
  if(!module)return null;
  const group=profileV45ActionGroups(module).find(item=>item.id===id&&item.steps.length&&item.action);
  if(!group)return null;
- const {action,title}=group;
- const related=Object.values(modules).filter(mod=>mod!==module&&mod.crossRefs.some(ref=>ref.id===id))
-  .flatMap(mod=>profileV45ActionGroups(mod).filter(item=>item.id===id));
- const groups=[group,...related];
- const steps=barometerUnique(groups.flatMap(item=>item.steps.map(step=>step.text)));
- const checks=barometerUnique(groups.flatMap(item=>item.checks.filter(check=>check.kind!=='repeat-rule').map(check=>check.text)));
- if(groups.some(item=>item.checks.some(check=>check.kind==='repeat')))checks.push(profileV45RepeatRule(input));
- const bulletList=lines=>lines.map(line=>'• '+line).join('\n');
+ const {action}=group;
  return {
-  title,aspect:barometerUnique(action.issues.map(issue=>issue.topic)).join('; '),
-  description:action.basisText+'\n'+bulletList(steps),indicator:bulletList(checks),
+  text:profileV45PlanText(group),
+  aspect:barometerUnique(action.issues.map(issue=>issue.topic)).join('; '),
   sources:action.sources,codes:action.basis_codes
  };
 }
+function profileV45PlanReviewFields(card,text){
+ return Object.entries(PROFILE_V45_PLAN_FIELDS).flatMap(([key,label])=>{
+  const current=card[key]||'',value=text[key],previous=card.profileRecommendation?.[key];
+  if(value===current||value===previous)return [];
+  return [{key,label,current,value,edited:typeof previous==='string'&&current!==previous}];
+ });
+}
+function profileV45PlanReviewMarkup({cardId,draft}){
+ const card=currentPlan().find(item=>item.id===cardId);
+ if(!card)return '';
+ const fields=profileV45PlanReviewFields(card,draft.text);
+ return `<div class="modal-backdrop"><div class="modal plan-review-modal">
+  <h3>Зміни в рекомендації</h3>
+  <p>Позначте поля, які хочете замінити текстом з аналітичного профілю.</p>
+  ${fields.map(({key,label,current,value,edited})=>`<fieldset class="plan-review-field">
+    <legend>${h(label)}</legend>
+    <label><input type="checkbox" id="plan-recommendation-${key}"> Оновити поле${edited?' (відредаговано в Плані)':''}</label>
+    <div class="plan-review-columns">
+      <div><strong>Зараз у Плані</strong><p>${h(current||'Поле порожнє')}</p></div>
+      <div><strong>В аналітичному профілі</strong><p>${h(value||'Поле порожнє')}</p></div>
+    </div>
+  </fieldset>`).join('')}
+  <div class="modal-actions"><button class="btn ghost" data-a="close">Скасувати</button><button class="btn primary" data-a="apply-plan-recommendation">Оновити вибрані поля</button></div>
+ </div></div>`;
+}
+function profileV45RenderPlanReview(moduleId){
+ render();
+ const toggle=$('[data-a="toggle-detail"][data-m="'+moduleId+'"]');
+ if(toggle?.getAttribute('aria-expanded')==='false')toggle.click();
+ if(S.modal?.t==='plan-recommendation-review')$('.plan-review-modal input')?.focus();
+}
 const PROFILE_LAYOUT_CSS=`.pf-card,.pf-action,.pf-summary{border:1px solid #ddd9d0;border-radius:12px;padding:12px 15px;margin:10px 0;background:#efede6;color:#36474b}
+.plan-review-modal{width:min(950px,100%)}.plan-review-field{margin:14px 0;padding:10px 14px;border:1px solid #ddd9d0;border-radius:10px;min-width:0}.plan-review-field legend{font-weight:700}.plan-review-columns{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:10px}.plan-review-columns p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0}
+@media(max-width:600px){.plan-review-columns{grid-template-columns:1fr}}
 .pf-card h3,.pf-card h4,.pf-summary h3,.pf-summary h4{border-left:3px solid #db922c;padding-left:9px;color:#183752;margin:0 0 6px}
 .pf-detail-guide h4{border-left:0;padding-left:0;font-size:1em;font-weight:700}.pf-detail-guide p{margin:6px 0 0}
 .pf-summary:nth-of-type(2),.pf-actions{background:#edf0f0}.pf-summary:nth-of-type(3){background:#eeeaf4}
@@ -4127,14 +4193,21 @@ function profileFollowup(eobj){
 function profileV45ActionSections(row,mod,interactive,empty){
  const groups=profileV45ActionGroups(mod);
  if(!groups.some(g=>g.steps.length))return '<p>'+h(empty)+'</p>';
- const cards=groups.filter(g=>g.steps.length).map(({id,title,action,steps,checks},index)=>{
+ const cards=groups.filter(g=>g.steps.length).map((group,index)=>{
+  const {id,title,action,steps,checks}=group;
   const left='<div><h5>'+(index+1)+'. '+h(title)+'</h5>'+profileV45List(steps)+'</div>';
-  const checkList=profileV45List(checks.filter(c=>c.kind!=='repeat-rule'));
+  const checkList=profileV45List(profileV45ActionChecks(checks));
   const right=checkList?'<div><h5>Як перевірити результат</h5>'+checkList+'</div>':'';
   let control='';
   if(action){
    const existing=planAction(row.m,id);
-   if(interactive)control=existing?'<button class="btn ghost small" data-a="open-plan-action" data-id="'+h(existing.id)+'">Відкрити в Плані</button>':'<button class="btn primary small" data-a="add-routed-action" data-m="'+row.m+'" data-target="'+h(id)+'">Додати до плану дій</button>';
+   if(interactive&&existing){
+    control='<div class="card-actions"><button class="btn ghost small" data-a="open-plan-action" data-id="'+h(existing.id)+'">Відкрити в Плані</button>';
+    if(profileV45PlanReviewFields(existing,profileV45PlanText(group)).length){
+     control+='<button class="btn ghost small" data-a="review-plan-recommendation" data-m="'+row.m+'" data-target="'+h(id)+'">Переглянути зміни</button>';
+    }
+    control+='</div>';
+   }else if(interactive)control='<button class="btn primary small" data-a="add-routed-action" data-m="'+row.m+'" data-target="'+h(id)+'">Додати до плану дій</button>';
    else if(existing)control='<span class="pf-plan">Додано до плану</span>';
   }
   return '<article class="pf-action"><div class="pf-action-cols">'+left+right+'</div>'+control+'</article>';
@@ -4415,12 +4488,14 @@ function profileV45PlanSources(card){
  if(!basis)return [];
  return valid.filter(s=>basis.includes({E:'відповіді працівників',L:'відповіді керівників',P:'прогалина організаційного чекапу'}[s]));
 }
+const PROFILE_V45_SOURCE_LABELS={E:'опитування працівників',L:'опитування керівників',P:'організаційний чекап'};
+function profileV45PlanSourceLabels(card){return profileV45PlanSources(card).map(source=>PROFILE_V45_SOURCE_LABELS[source])}
 function profileV45PlanEvidence(card){
- const sources=profileV45PlanSources(card),labels={E:'опитування працівників',L:'опитування керівників',P:'організаційний чекап'};
+ const sources=profileV45PlanSourceLabels(card),labels=PROFILE_V45_SOURCE_LABELS;
  if(card.module==='Додано вручну')return '<p class="profile-plan-evidence">Дію додано вручну.</p>';
  const scope=profileV45CardScope(card),matched=profileV45LegacyMatch(card);
  const profile=matched?'Збережену дію зіставлено з поточним профілем: '+matched.key.split('').map(s=>labels[s]).join('; ')+'.':scope.startsWith('profile:')?'Додано з профілю: '+scope.slice(8).split('').map(s=>labels[s]).join('; ')+'.':'Профіль, з якого додано дію, не зафіксовано.';
- const basis=sources.length?'Підстава цієї дії: '+sources.map(s=>labels[s]).join('; ')+'.':matched?'Підстава у поточному профілі: '+matched.action.sources.map(s=>labels[s]).join('; ')+'.':'Джерела, на яких ґрунтується ця дія, не збережено.';
+ const basis=sources.length?'Підстава цієї дії: '+sources.join('; ')+'.':matched?'Підстава у поточному профілі: '+matched.action.sources.map(s=>labels[s]).join('; ')+'.':'Джерела, на яких ґрунтується ця дія, не збережено.';
  return '<p class="profile-plan-evidence">'+h(profile)+'<br>'+h(basis)+'</p>';
 }
 function profileV45PlanScopeBar(){

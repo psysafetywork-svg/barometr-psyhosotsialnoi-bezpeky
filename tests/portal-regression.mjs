@@ -931,7 +931,7 @@ for(const [code,id,terms] of [
   await portal.listeners.get('click')({target:{closest(){return button}}});
   const plan=portal.api.getState().r.plan;assert.equal(plan.length,1);assert.equal(plan[0].sourceTarget,id);
   const displayed=portal.api.profileV45ActionGroups(a.modules[action.module]).find(group=>group.id===id);
-  assert.equal(plan[0].description,[action.basisText,...displayed.steps.map(({text})=>'• '+text)].join('\n'));
+  assert.equal(plan[0].description,displayed.steps.map(({text})=>'• '+text).join('\n'));
   assert.equal(plan[0].priority,'');
   await portal.listeners.get('click')({target:{closest(){return button}}});assert.equal(plan.length,1);
   const saved=JSON.parse([...portal.storage.values()].at(-1));assert.equal(saved.plan[0].sourceTarget,id);
@@ -1720,11 +1720,11 @@ test('Plan and XLSX carry the module steps and evidence, with priority left to t
   await portal.listeners.get('click')({target:{closest(){return button}}});
   const card=portal.api.currentPlan()[0];
   assert.ok(group.steps.some(({text})=>text.startsWith('Конфіденційно з’ясувати')));
-  assert.equal(card.description,[group.action.basisText,...group.steps.map(({text})=>'• '+text)].join('\n'));
+  assert.equal(card.description,group.steps.map(({text})=>'• '+text).join('\n'));
   assert.deepEqual([...card.basisSources],['E','P']);
   assert.equal(portal.api.planRows()[1][4],card.description);
   assert.equal(portal.api.planRows()[1][5],'');
-  assert.ok(group.checks.every(({text})=>card.indicator.includes(text)));
+  assert.equal(card.indicator,group.checks.filter(({kind})=>kind!=='repeat-rule').map(({text})=>'• '+text).join('\n'));
   portal.api.getState().screen='plan';
   portal.api.render();
   assert.match(portal.app.innerHTML,/<option value="" selected>Оберіть пріоритетність<\/option>/);
@@ -1748,7 +1748,8 @@ test('one adverse E31 answer can be added from module 7, while the summary remai
   const cards=portal.api.currentPlan();
   assert.equal(cards.length,1);
   assert.equal(cards[0].action,'Удосконалити порядок реагування на неприйнятну поведінку');
-  assert.match(cards[0].description,/^Підстава: відповіді працівників\.[\s\S]*Не запитувати імен/);
+  assert.match(cards[0].description,/Не запитувати імен/);
+  assert.equal(portal.api.planRows()[1][10],'опитування працівників');
   assert.deepEqual([...cards[0].basisCodes],['E31']);
   assert.equal(cards[0].priority,'');
 });
@@ -1768,7 +1769,8 @@ test('C01 wording propagates from the live analysis to a new plan card and sprea
   const card=portal.api.getState().r.plan[0];
   assert.equal(card.action,title);
   assert.ok(card.description.includes(step),card.description);
-  assert.doesNotMatch(card.indicator,/У реальній зміні/);
+  assert.equal(card.description,group.steps.map(({text})=>'• '+text).join('\n'));
+  assert.equal(card.indicator,group.checks.filter(({kind})=>kind!=='repeat-rule').map(({text})=>'• '+text).join('\n'));
   const bytes=Buffer.from(portal.api.planXlsxBytes(portal.api.planRows()));
   assert.ok(bytes.includes(Buffer.from(title)));
   assert.ok(bytes.includes(Buffer.from(step)));
@@ -1890,10 +1892,57 @@ test('module 7 conditions action transfers the approved wording from the profile
   await portal.listeners.get('click')({target:{closest(){return button}}});
   const [card]=portal.api.currentPlan();
   assert.equal(card.action,title);
-  assert.equal(card.description,[group.action.basisText,...group.steps.map(({text})=>'• '+text)].join('\n'));
+  assert.equal(card.description,group.steps.map(({text})=>'• '+text).join('\n'));
   assert.ok(card.indicator.includes(check));
-  assert.ok(group.checks.every(({text})=>card.indicator.includes(text)));
+  assert.equal(card.indicator,group.checks.filter(({kind})=>kind!=='repeat-rule').map(({text})=>'• '+text).join('\n'));
   const xlsx=Buffer.from(portal.api.planXlsxBytes(portal.api.planRows()));
   for(const text of [title,...steps,check])assert.ok(xlsx.includes(Buffer.from(text)),text);
  }
+});
+
+test('a changed module recommendation updates only the plan fields explicitly selected by the owner',async()=>{
+ const id='M7-A1';
+ const click=(action,dataset={})=>portal.listeners.get('click')({target:{closest(){
+  return {dataset:{a:action,...dataset},replaceWith(){}};
+ }}});
+ setRuntimeScenario({pOverrides:{P41:'partial'}});
+ await click('add-routed-action',{m:'7',target:id});
+ const [card]=portal.api.currentPlan();
+ Object.assign(card,{description:'Адаптована власником дія.',owner:'HR',priority:'Високий',due:'2026-12-18',status:'У роботі'});
+ const saved={...card};
+ setRuntimeScenario({eOverrides:{E32:1,E33:1},lOverrides:{L19:1},pOverrides:{P41:'no'}});
+ portal.api.getState().r.plan.push(card);
+ const row=portal.api.actualResultModel()[6];
+ const module=portal.api.barometerSemanticInterpretation().modules[7];
+ const group=portal.api.profileV45ActionGroups(module).find(item=>item.id===id);
+ const markup=()=>portal.api.barometerSemanticModuleMarkup(row);
+ assert.match(markup(),/Переглянути зміни/);
+ await click('review-plan-recommendation',{m:'7',target:id});
+ assert.match(portal.app.innerHTML,/Зараз у Плані[\s\S]+Адаптована власником дія/);
+ assert.match(portal.app.innerHTML,/відредаговано в Плані/);
+ await click('close');
+ assert.deepEqual({...card},saved);
+ await click('review-plan-recommendation',{m:'7',target:id});
+ const query=portal.document.querySelector;
+ portal.document.querySelector=selector=>selector==='#plan-recommendation-indicator'?{checked:true}:query(selector);
+ try{await click('apply-plan-recommendation')}finally{portal.document.querySelector=query}
+ const indicator=group.checks.filter(({kind})=>kind!=='repeat-rule').map(({text})=>'• '+text).join('\n');
+ assert.deepEqual({...card,profileRecommendation:{...card.profileRecommendation}},{...saved,indicator,profileRecommendation:{...saved.profileRecommendation,indicator}});
+ assert.equal(portal.api.load().plan[0].description,saved.description);
+ assert.equal(portal.api.planRows()[1][8],indicator);
+ assert.match(markup(),/Переглянути зміни/);
+});
+
+test('stored text from an older plan is offered for review without automatically replacing it',async()=>{
+ const {environment}=setRuntimeScenario({eOverrides:{E32:1}});
+ const legacy={id:'previous-card',periodId:'period-1',envId:environment.id,sourceTarget:'M7-A1',
+  module:portal.api.M[6],action:'Збережена назва',description:'Мій опис',indicator:'Мій показник',due:'2026-12-18'};
+ portal.api.getState().r.plan.push(legacy);
+ portal.api.render();
+ const expected={...legacy};
+ assert.match(portal.app.innerHTML,/Переглянути зміни/);
+ await portal.listeners.get('click')({target:{closest(){return {dataset:{a:'review-plan-recommendation',m:'7',target:'M7-A1'}}}}});
+ assert.match(portal.app.innerHTML,/type="checkbox" id="plan-recommendation-description">/);
+ assert.match(portal.app.innerHTML,/Мій опис/);
+ assert.deepEqual(legacy,expected);
 });
