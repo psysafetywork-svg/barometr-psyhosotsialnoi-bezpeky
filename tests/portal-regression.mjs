@@ -38,7 +38,7 @@ function loadLocalPortal(){
     globalThis.__portal={
       SURVEY_ITEMS,ROLE_QUESTION,P_LIST,P,M,COMBO64,FINE_ITEMS,ACTION_LIB,THEMATIC_LIB,P38_TEXT,SITUATIONAL_HYPOTHESIS,
       parseCSV,parseResponseValue,RESPONSE_SCALE,isProblemSurveyItem,compareSurveyPercent,validateTableRows,aggregateSource,calculatePResults,
-      fmtPct,weatherStatus,boundaryFlag,mapStatusBadge,weatherMapHtml,managementSignal,comboTemplate,hasWeakSituationalPractice,selectedActions,attentionAspects,actualResultModel,buildReportHtml,planXlsxBytes,
+      fmtPct,weatherStatus,boundaryFlag,mapStatusBadge,weatherMapHtml,managementSignal,comboTemplate,hasWeakSituationalPractice,selectedActions,attentionAspects,actualResultModel,buildReportHtml,planXlsxBytes,profileV45ActionGroups,
       normalizeResearch,safeResearchClone,validateBackupResearch,currentPlan,planRows,canDashboard,load,save,STORE,
       barometerRuntimeInput,barometerSemanticInterpretation,barometerStateForCodes,barometerSemanticModuleMarkup,barometerSemanticActionCards,barometerV2AspectsMarkup,
       validateEnvironmentValues,validatePeriodDates,
@@ -929,7 +929,10 @@ for(const [code,id,terms] of [
   if(code==='E14')assert.ok(!a.actions.some(x=>x.id==='M3-A1'));
   const button={dataset:{a:'add-routed-action',m:String(action.module),target:id},replaceWith(){}};
   await portal.listeners.get('click')({target:{closest(){return button}}});
-  const plan=portal.api.getState().r.plan;assert.equal(plan.length,1);assert.equal(plan[0].sourceTarget,id);assert.equal(plan[0].description,action.action);
+  const plan=portal.api.getState().r.plan;assert.equal(plan.length,1);assert.equal(plan[0].sourceTarget,id);
+  const displayed=portal.api.profileV45ActionGroups(a.modules[action.module]).find(group=>group.id===id);
+  assert.equal(plan[0].description,[action.basisText,...displayed.steps.map(({text})=>'• '+text)].join('\n'));
+  assert.equal(plan[0].priority,'');
   await portal.listeners.get('click')({target:{closest(){return button}}});assert.equal(plan.length,1);
   const saved=JSON.parse([...portal.storage.values()].at(-1));assert.equal(saved.plan[0].sourceTarget,id);
   assert.ok(portal.api.planXlsxBytes(portal.api.planRows()).length>1000);
@@ -1690,4 +1693,46 @@ test('recommendations address the study owner across individual signals and link
     assert.ok(html.includes('Рекомендовані організаційні дії для власника дослідження'));
     for(const {step} of summaryPriorities(html))assert.doesNotMatch(step,managerDirective);
   }
+});
+
+
+test('Plan and XLSX carry the module steps and evidence, with priority left to the owner', async()=>{
+  setRuntimeScenario({eOverrides:{E11:1,E12:1},pOverrides:{P14:'partial'}});
+  const analysis=portal.api.barometerSemanticInterpretation();
+  const group=portal.api.profileV45ActionGroups(analysis.modules[3]).find(item=>item.id==='M3-A1');
+  const button={dataset:{a:'add-routed-action',m:'3',target:group.id},replaceWith(){}};
+  await portal.listeners.get('click')({target:{closest(){return button}}});
+  const card=portal.api.currentPlan()[0];
+  assert.ok(group.steps.some(({text})=>text.startsWith('Конфіденційно з’ясувати')));
+  assert.equal(card.description,[group.action.basisText,...group.steps.map(({text})=>'• '+text)].join('\n'));
+  assert.deepEqual([...card.basisSources],['E','P']);
+  assert.equal(portal.api.planRows()[1][4],card.description);
+  assert.equal(portal.api.planRows()[1][5],'');
+  assert.ok(group.checks.every(({text})=>card.indicator.includes(text)));
+  portal.api.getState().screen='plan';
+  portal.api.render();
+  assert.match(portal.app.innerHTML,/<option value="" selected>Оберіть пріоритетність<\/option>/);
+  card.priority='Високий';
+  card.description='Погоджений власником опис.';
+  portal.api.save();
+  assert.equal(portal.api.planRows()[1][4],'Погоджений власником опис.');
+  assert.equal(portal.api.planRows()[1][5],'Високий');
+});
+
+test('one adverse E31 answer can be added from module 7, while the summary remains informational',async()=>{
+  setRuntimeScenario({eOverrides:{E31:[1]}});
+  portal.api.render();
+  const summary=portal.app.innerHTML.match(/<section class="profile-executive-summary">([\s\S]*?)<\/section>/)[1];
+  assert.match(summary,/неприйнятне ставлення/);
+  assert.doesNotMatch(summary,/add-routed-action/);
+  assert.match(portal.app.innerHTML,/data-a="add-routed-action" data-m="7" data-target="E31-ACTION"/);
+  const button={dataset:{a:'add-routed-action',m:'7',target:'E31-ACTION'},replaceWith(){}};
+  await portal.listeners.get('click')({target:{closest(){return button}}});
+  await portal.listeners.get('click')({target:{closest(){return button}}});
+  const cards=portal.api.currentPlan();
+  assert.equal(cards.length,1);
+  assert.equal(cards[0].action,'Удосконалити порядок реагування на неприйнятну поведінку');
+  assert.match(cards[0].description,/^Підстава: відповіді працівників\.[\s\S]*Не запитувати імен/);
+  assert.deepEqual([...cards[0].basisCodes],['E31']);
+  assert.equal(cards[0].priority,'');
 });
