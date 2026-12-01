@@ -1404,7 +1404,7 @@ test('approved E31 recommendations distinguish missing, neutral, and adverse ans
     for(const html of [portal.app.innerHTML,portal.api.buildReportHtml(environment)]){
       assert.equal(html.includes('з боку яких категорій осіб'),pulse);
       assert.doesNotMatch(html,/Більшість працівників повідомляє, що не стикається з неприйнятним ставленням/);
-      assert.equal(html.includes('<tr class="pf-alert"><th scope="row">E31</th>'),signal);
+      assert.doesNotMatch(html,/<tr class="pf-alert"><th scope="row">E31<\/th>/);
       if(pulse)assert.doesNotMatch(html,/Перевірити експорт анкет працівників на пропуски|чи зрозумілі працівникам зміст твердження/);
     }
   }
@@ -1419,7 +1419,7 @@ test('approved E31 recommendations distinguish missing, neutral, and adverse ans
   portal.api.render();
   for(const html of [portal.app.innerHTML,portal.api.buildReportHtml(single.environment)]){
     assert.match(html,/Опитування виявило сигнал про неприйнятне ставлення на роботі/);
-    assert.match(html,/<tr class="pf-alert"><th scope="row">E31<\/th>/);
+    assert.doesNotMatch(html,/<tr class="pf-alert"><th scope="row">E31<\/th>/);
     assert.doesNotMatch(html,/Більшість працівників повідомляє, що не стикається з неприйнятним ставленням/);
   }
   const {environment}=setRuntimeScenario({eOverrides:{E31:1},pOverrides:{P13:'no',P15:'no'}});
@@ -1427,6 +1427,54 @@ test('approved E31 recommendations distinguish missing, neutral, and adverse ans
   assert.match(report,/Організаційний чекап також показав, що в компанії бракує правил поважної взаємодії/);
   assert.match(report,/Визначити, яку поведінку компанія вважає неприйнятною/);
   assert.doesNotMatch(report,/за твердженням про справедливе ставлення незалежно від особистих обставин \(модуль 4, E20\)/);
+});
+
+test('all critical practice gaps and one E31 adverse response appear with actions in the summary',()=>{
+  const findings={
+    P04:'діяти за суперечливих, небезпечних або нереалістичних вимог',
+    P13:'забезпечувати поважну взаємодію й захищати людей від негативних наслідків повідомлення',
+    P15:'конфіденційно повідомляти про неприйнятну поведінку через альтернативний канал',
+    P16:'неупереджено розглядати звернення й надавати підтримку',
+    P21:'конфіденційно розглядати запити на адаптацію умов роботи',
+    P28:'залучати працівників до оцінювання ризиків і вибору заходів',
+    P31:'відстежувати навантаження і реагувати на системне перевантаження',
+    P36:'реагувати після потенційно травматичних подій',
+    P38:'оцінювати психосоціальні ризики й перевіряти результативність заходів',
+    P40:'захищати працівників від агресії, насильства й домагань з боку третіх осіб',
+    P42:'готуватися до надзвичайних ситуацій і перевіряти порядок дій',
+  };
+  for(const answer of ['partial','no']){
+    const codes=Object.keys(findings);
+    // Alternate which reporting practices are absent so the joint E31 wording
+    // does not replace the individual findings in this scenario.
+    const pOverrides=Object.fromEntries(codes.map(code=>[code,code==='P15'?'partial':answer]));
+    const {environment}=setRuntimeScenario({pOverrides});
+    const checkup=portal.api.getState().r.periods[0].checkup;
+    checkup.p40Risk='confirmed';
+    checkup.p40ApplicabilityByEnvironment={[environment.id]:'confirmed'};
+    const rows=surveyRows('E',20);
+    rows[0]={answers:{...rows[0].answers,E31:1}};
+    environment.survey.results.e=portal.api.aggregateSource(rows,'E');
+    const analysis=portal.api.barometerSemanticInterpretation();
+    const expectedActions=codes.map(code=>{
+      const step=analysis.actions.flatMap(action=>action.trace.steps)
+        .find(step=>step.codes.includes(code)&&step.units[0]!=='partial-practice-rule');
+      assert.ok(step,code);
+      return [code,step.text];
+    });
+    portal.api.render();
+    for(const html of [portal.app.innerHTML,portal.api.buildReportHtml(environment)]){
+      const start=html.indexOf('class="profile-executive-summary"');
+      const summary=html.slice(start,html.indexOf('Детальні результати за модулями',start));
+      const stepsStart=summary.indexOf('Рекомендовані першочергові дії');
+      const signals=summary.slice(0,stepsStart);
+      const steps=summary.slice(stepsStart);
+      assert.match(signals,/Опитування виявило сигнал про неприйнятне ставлення на роботі/);
+      assert.match(steps,/анонімне опитування, щоб з’ясувати/);
+      for(const [code,finding] of Object.entries(findings))assert.ok(signals.includes(finding),code);
+      for(const [code,step] of expectedActions)assert.ok(steps.includes(step),code);
+    }
+  }
 });
 
 test('checkup limitations stay in the module details and P40 reflects the evidence already captured',()=>{
