@@ -1902,17 +1902,18 @@ function barometerRuntimeInput(){
     :cp.p40Risk==='not_confirmed'?'not_confirmed':null;
   const makeSurvey=source=>{
     const result=sr[source.toLowerCase()]||{},minimum=source==='E'?20:10,total=Number(result.totalResponses||0);
-    const eligible=result.eligible===false?false:(result.eligible===true||total>=minimum),states={},metrics={};
+    const eligible=result.eligible===false?false:(result.eligible===true||total>=minimum),states={},metrics={},majorityNotApplicable={};
     for(const [code,meta] of Object.entries(BAROMETER_ALGORITHM_SPEC.signals)){
       if(meta.source!==source)continue;
       if(!eligible){states[code]='X';continue}
       const item=result.items?.[code];metrics[code]=barometerMetricDetail(item);
+      if(item?.na>total/2)majorityNotApplicable[code]=item.na;
       if(!item||item.adequate===false){states[code]='T';continue}
       states[code]=isProblemSurveyItem({...item,adequate:true})?'S':'N';
     }
     const nearModules={};
     for(let moduleId=1;moduleId<=7;moduleId++)nearModules[moduleId]=!!result.modules?.[moduleId]?.borderline;
-    return {eligible,total,minimum,states,metrics,nearModules,qualityModules:result.modules||{}}
+    return {eligible,total,minimum,states,metrics,majorityNotApplicable,nearModules,qualityModules:result.modules||{}}
   };
   const pStates={};
   for(const [code,meta] of Object.entries(BAROMETER_ALGORITHM_SPEC.signals)){
@@ -3712,7 +3713,7 @@ function profileV45Module(input,mid,units,actions,p12Scenario){
  }
  if(mid===7){
   const b=input.branches.E31,m=input.E.metrics?.E31;
-  const variant=b==='negative'?2:['mixed','favorable','partial'].includes(b)?(m.unfavorable>0?3:4):['sample','applicability'].includes(b)?5:null;
+  const variant=b==='negative'?2:['mixed','favorable','partial'].includes(b)?(m.unfavorable>0?3:4):(b==='sample'||(b==='applicability'&&!input.E.majorityNotApplicable?.E31))?5:null;
   if(variant){addAlign(profileV45Copy('E31-C'+variant,'Висновок')[0]);explained.add('E31')}
   if(profileV45NeedsClarification(input,'E31')&&input.branches.E15==='favorable')addAlign('Сприятлива оцінка можливості повідомити про неприйнятну поведінку в модулі 3 не скасовує сигналу про саме неприйнятне ставлення в цьому модулі. Це різні питання: можливість звернутися та досвід поводження з людиною.');
  }
@@ -3765,13 +3766,23 @@ function profileV45Module(input,mid,units,actions,p12Scenario){
  for(const source of ['E','L']){
   if(!input[source].total)notes.push(source==='E'?'Немає відповідей працівників.':'Немає відповідей керівників.');
   else if(!input[source].eligible)notes.push(`${source==='E'?'Працівники':'Керівники'}: отримано ${input[source].total} валідних анкет; недостатня вибірка. Деталі тверджень цього джерела не інтерпретуються.`);
-  else {const missing=survey.filter(x=>x.source===source&&input.branches[x.code]==='applicability');if(missing.length)notes.push(`За цими питаннями недостатньо застосовних даних для оцінювання: ${missing.map(x=>profileV45InlineLabel(x.code)).join('; ')}.`)}
+  else {const missing=survey.filter(x=>x.source===source&&input.branches[x.code]==='applicability'&&!input[source].majorityNotApplicable?.[x.code]);if(missing.length)notes.push(`За цими питаннями недостатньо застосовних даних для оцінювання: ${missing.map(x=>profileV45InlineLabel(x.code)).join('; ')}.`)}
  }
 
  if(input.P.done){
   const focus=practices.filter(p=>(p.code!=='P40'||input.P.p40Applicable)&&['no','partial'].includes(input.P.answers[p.code])&&!ownUnits.some(u=>u.codes.includes(p.code)&&u.attention.length));
   const partial=focus.filter(p=>input.P.answers[p.code]==='partial');
   if(partial.length)attention.push(PROFILE_V45_PARTIAL_RULE);
+ }
+ const notApplicable=survey.filter(item=>input[item.source].majorityNotApplicable?.[item.code]);
+ if(notApplicable.length){
+  for(const {code,source,text} of notApplicable){
+   const {total,majorityNotApplicable}=input[source];
+   const group=source==='E'?'працівників':'керівників команд';
+   align.push(`За твердженням «${text.replace(/\.$/,'')}» ${majorityNotApplicable[code]} із ${total} опитаних ${group} обрали «Не стосується моєї роботи». Решти відповідей недостатньо для висновку за цим твердженням.`);
+  }
+  addAlign('Твердження може стосуватися лише окремих посад, підрозділів або умов роботи. Також учасники могли по-різному зрозуміти, до яких робочих ситуацій воно належить.');
+  attention.push('Визначте, для кого цей аспект актуальний. Якщо він стосується окремої групи, уточніть ситуацію в цій групі, зберігаючи конфіденційність. Якщо він мав стосуватися більшості опитаних, з’ясуйте, як вони зрозуміли твердження. Якщо воно описує робочу практику, перевірте, чи люди її знають і чи можуть нею скористатися. Якщо аспект справді не стосується роботи опитаної групи, додаткових дій за ним не потрібно.');
  }
  if(!input.P.done)notes.push(profileV45Copy('G-PSTATE','Організаційний чекап не завершено')[0]);
  // Explain the method once per source in a module; Plan cards retain their own topics.
@@ -4006,7 +4017,7 @@ function profileItemTable(row,source,sr){
 }
 function profileDetailIntro(eobj){
  const input=profileV45Input();
- const applicability=Object.entries(input.branches).some(([code,state])=>code!=='E31'&&state==='applicability')
+ const applicability=Object.entries(input.branches).some(([code,state])=>code!=='E31'&&state==='applicability'&&!input[code[0]].majorityNotApplicable?.[code])
   ?'<p>Якщо в деталях модуля бракує застосовних відповідей, з’ясуйте, чи ці твердження стосуються роботи групи. Для застосовних тверджень уточніть причину нестачі відповідей і за потреби проведіть повторне анонімне опитування.</p>':'';
  const sr=getSurveyResults(eobj),counts=profileV45AvailableColumns(eobj).includes('L')&&sr.l.totalResponses<20;
  return '<aside class="pf-card"><h4>Як уточнювати результати</h4><p>Зіставте дані з недавнім робочим прикладом. Уточніть, кого охоплює практика та де виникають труднощі. За потреби зберіть анонімний або добровільний конфіденційний зворотний зв’язок. Узагальнюйте відповіді без імен і впізнаваних деталей та пояснюйте, хто матиме доступ до інформації.</p>'+applicability+'</aside>'+(counts?'<p>На загальній карті відсотки показують середні частки за модулем. У деталях для малої групи керівників наведено цілі числа, щоб було видно, скільки відповідей у кожній категорії.</p>':'');
