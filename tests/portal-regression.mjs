@@ -1441,7 +1441,7 @@ test('P40 appears in the summary only for a confirmed local gap',()=>{
 });
 
 test('storm leads the numbered summary while ordinary cloudy issues stay in their modules',()=>{
-  const {environment}=setRuntimeScenario({eOverrides:{E09:1,E26:1,E34:1},pOverrides:{P01:'no',P02:'no'}});
+  const {environment}=setRuntimeScenario({eOverrides:{E09:1,E26:1},pOverrides:{P01:'no',P02:'no'}});
   const report=portal.api.buildReportHtml(environment);
   const priorities=summaryPriorities(report);
   assert.equal(priorities.length,2);
@@ -1449,6 +1449,22 @@ test('storm leads the numbered summary while ordinary cloudy issues stay in thei
   assert.match(report,/profile-summary-number">1<\/th>/);
   assert.match(report,/profile-summary-number">2<\/th>/);
   assert.match(report,/звичний обсяг роботи не завжди вдається/);
+});
+
+test('adverse direct-threat signals survive another storm and five mandatory checkup findings',()=>{
+  for(const code of ['E34','E35','L20','combined']){
+    const eOverrides=code==='combined'?{E34:1,E35:1}:code.startsWith('E')?{[code]:1}:{};
+    const lOverrides=['L20','combined'].includes(code)?{L20:1}:{};
+    for(const codes of [['P01','P02'],['P04','P16','P21','P28','P31']]){
+      const pOverrides=Object.fromEntries(codes.map(key=>[key,'no']));
+      const {environment}=setRuntimeScenario({eOverrides,lOverrides,pOverrides});
+      portal.api.render();
+      const rows=summaryPriorities(portal.app.innerHTML);
+      assert.deepEqual(rows,summaryPriorities(portal.api.buildReportHtml(environment)));
+      assert.equal(rows.length,codes.length+1);
+      assert.equal(rows.filter(row=>/під час тренування|Під час тренування/.test(row.step)).length,1);
+    }
+  }
 });
 
 test('combined survey and partial checkup signals keep the practice-specific verification',()=>{

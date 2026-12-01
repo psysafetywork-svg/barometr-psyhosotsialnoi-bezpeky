@@ -4790,7 +4790,8 @@ function profileSummaryModel(analysis,rows){
  const statusByModule=new Map(rows.map(row=>[row.m,row]));
  const sourceStatus=code=>statusByModule.get(BAROMETER_ALGORITHM_SPEC.signals[code]?.module)?.[code[0].toLowerCase()];
  const hasStorm=rows.some(row=>[row.e,row.l,row.p].includes('Буря'));
- const urgentSurveyCodes=['E15','E30','E34','E35','L20'];
+ const emergencyCodes=['E34','E35','L20'];
+ const urgentSurveyCodes=['E15','E30',...emergencyCodes];
  const sentence=text=>text.charAt(0).toLocaleUpperCase('uk')+text.slice(1).replace(/[.!?]+$/u,'')+'.';
  const add=(surveyCodes,practiceCodes,step,finding)=>{
   const surveyEvidence=surveyCodes.filter(code=>survey.delete(code));
@@ -4805,6 +4806,7 @@ function profileSummaryModel(analysis,rows){
   const urgent=surveyEvidence.some(code=>urgentSurveyCodes.includes(code)&&input[code[0]].metrics[code]?.unfavorable>0);
   const recurringWorkload=['E09','E26'].every(code=>surveyEvidence.includes(code)&&input.E.metrics[code]?.unfavorable>0);
   priorities.push({finding:sentence(description),step:sentence(step),safety:surveyEvidence.includes('E31'),
+   emergency:surveyEvidence.some(code=>emergencyCodes.includes(code)&&input[code[0]].metrics[code]?.unfavorable>0),
    critical:practiceEvidence.some(critical),storm,cloudy,urgent:urgent||recurringWorkload,support:sources.size,
    partial:practiceEvidence.some(code=>input.P.answers[code]==='partial')});
  };
@@ -4837,7 +4839,7 @@ function profileSummaryModel(analysis,rows){
   add(['E31','E15'],p,step,evidence.join(', а '));
  }
 
- const emergencySurvey=['E34','E35','L20'].filter(code=>survey.has(code));
+ const emergencySurvey=emergencyCodes.filter(code=>survey.has(code));
  const emergencyFinding=emergencySurvey.includes('E34')&&emergencySurvey.includes('E35')&&
   ['E34','E35'].every(code=>input.E.metrics[code].unfavorable>0)?
   ['відповіді працівників вказують, що під час прямої загрози не всім зрозуміло, де отримати офіційні вказівки та куди перейти або де залишатися в безпеці',
@@ -4884,11 +4886,12 @@ function profileSummaryModel(analysis,rows){
  add(['E30'],[],'Перевірити на шляху від запису до отримання психологічної допомоги, хто має доступ до інформації про звернення працівника');
  for(const code of survey)add([code],[],profileSummarySurveyAction(input,[code]));
 
- const selected=priorities.filter(item=>item.safety||item.critical||
+ const mandatory=item=>item.safety||item.critical||item.emergency;
+ const selected=priorities.filter(item=>mandatory(item)||
   (hasStorm?item.storm:item.cloudy&&(item.urgent||item.support>1)));
  selected.sort((a,b)=>Number(b.safety)-Number(a.safety)||Number(b.critical)-Number(a.critical)||
-  Number(b.storm)-Number(a.storm)||Number(b.urgent)-Number(a.urgent)||b.support-a.support);
- const mandatoryCount=selected.filter(item=>item.safety||item.critical).length;
+  Number(b.emergency)-Number(a.emergency)||Number(b.storm)-Number(a.storm)||Number(b.urgent)-Number(a.urgent)||b.support-a.support);
+ const mandatoryCount=selected.filter(mandatory).length;
  const summary=selected.slice(0,Math.max(5,mandatoryCount));
  return {
   overview:company&&input.P.done?'Висновок ґрунтується на організаційному чекапі компанії.':'',
