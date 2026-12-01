@@ -86,7 +86,8 @@ function surveyRows(source,count,{answer=5,overrides={}}={}){
   const answers=Object.fromEntries(portal.api.SURVEY_ITEMS
     .filter(item=>item.source===source)
     .map(item=>[item.code,overrides[item.code]??answer]));
-  return Array.from({length:count},()=>({answers}));
+  return Array.from({length:count},(_,index)=>({answers:Object.fromEntries(Object.entries(answers)
+    .map(([code,value])=>[code,Array.isArray(value)?value[index]??answer:value]))}));
 }
 
 function moduleRows(source,count,moduleId,answerAt){
@@ -1334,38 +1335,90 @@ test('confidential reporting recommendation follows P15 and is shared between mo
         const summaryStart=html.indexOf('class="profile-executive-summary"');
         const summaryEnd=html.indexOf('Детальні результати за модулями',summaryStart);
         const summary=html.slice(summaryStart,summaryEnd);
-        assert.equal(summary.split(step).length-1,1);
+        const summaryStep=answer==='no'?'Запровадити конфіденційний канал для повідомлень':
+          ['full','partial'].includes(answer)?'Перевірити доступність конфіденційного каналу для звернень':
+          'З’ясувати у відповідальних за розгляд звернень, чи діє конфіденційний канал';
+        assert.equal(summary.split(summaryStep).length-1,1);
+        assert.equal(summary.split('Першочергова дія').length-1,1);
         const link=screen?'href="#matrix-3" data-a="open-reporting-channel">модулі 3</a>':'href="#matrix-3">модулі 3</a>';
         assert.equal(html.includes(link),!!eOverrides.E31&&moduleThree);
         assert.ok(html.includes('Під час повторного організаційного чекапу оцініть усі практики модуля'));
-        if(answer===undefined||answer==='insufficient'){
-          assert.ok(summary.includes('оновити в організаційному чекапі оцінку практики щодо конфіденційного каналу звернень (P15)'));
-        }
       }
     }
   }
 });
 
-test('profile summary pairs related workload signals with a concrete first action',()=>{
-  const finding='Працівники повідомляють, що поточне навантаження не завжди враховують, коли визначають завдання або строки, а звичний обсяг роботи не завжди вміщується в робочий час.';
-  const action='На недавніх прикладах перевірити, як нові завдання додавали до вже погодженої роботи. Якщо обсяг перевищує можливості команди, погодити, що відкласти, скоротити або перерозподілити та чи потрібно змінити строки або додати ресурси.';
-  const flexibility='Також є сигнал про обмежену гнучкість робочого часу й темпу там, де її допускає характер роботи.';
-  for(const [eOverrides,pOverrides,hasFinding,hasFlexibility] of [
-    [{E09:1,E26:1},{},true,false],
-    [{E09:1,E22:1,E26:1},{},true,true],
-    [{E09:1,E22:1,E26:1},{P31:'partial'},false,false],
-    [{E09:1,E22:1},{},false,false],
-    [{E22:1,E26:1},{},false,false],
+function summaryPriorities(html){
+  const summary=html.match(/<section class="profile-executive-summary">([\s\S]*?)<\/section>/)?.[1];
+  assert.ok(summary);
+  return [...summary.matchAll(/<li><p>([^<]+)<\/p><p><strong>Першочергова дія<\/strong> ([^<]+)<\/p><\/li>/g)]
+    .map(([,finding,step])=>({finding,step}));
+}
+
+test('profile summary keeps one action next to each signal and matches the export',()=>{
+  const options={
+    eOverrides:{E15:[...Array(6).fill(1)],E31:[1],E34:[...Array(6).fill(1)],E35:[...Array(6).fill(1)]},
+    pOverrides:{P28:'no'},
+  };
+  const {environment}=setRuntimeScenario(options);
+  portal.api.getState().r.company='Добробут+';
+  portal.api.render();
+  const priorities=summaryPriorities(portal.app.innerHTML);
+  assert.deepEqual(priorities,summaryPriorities(portal.api.buildReportHtml(environment)));
+  assert.equal(priorities.length,3);
+  assert.match(priorities[0].finding,/неприйнятне ставлення.*побоювання щодо наслідків повідомлення/);
+  assert.match(priorities[0].step,/Перевірити доступність конфіденційного каналу для звернень щодо неприйнятної поведінки/);
+  const emergency=priorities.find(({step})=>step.includes('отримують оповіщення'));
+  assert.match(emergency.finding,/прямої загрози.*отримання вказівок.*безпечного місця/);
+  const checkup=priorities.find(({step})=>step.startsWith('Залучити працівників'));
+  assert.match(checkup.finding,/організаційним чекапом.*не залучає працівників до оцінювання психосоціальних ризиків/);
+  assert.doesNotMatch(JSON.stringify(priorities),/\d|відсотк|інцидентів/);
+});
+
+test('summary groups workload findings when a single verification covers both',()=>{
+  const {environment}=setRuntimeScenario({eOverrides:{E09:1,E26:1,E22:1}});
+  const priorities=summaryPriorities(portal.api.buildReportHtml(environment));
+  assert.equal(priorities.length,2);
+  assert.ok(priorities.some(({finding,step})=>finding.includes('навантаження')&&
+    finding.includes('звичний обсяг роботи')&&step.includes('погоджені строки')));
+  assert.ok(priorities.some(({finding})=>/гнучк|регулювати/.test(finding)));
+});
+
+test('summary retains all critical checkup gaps and works with the checkup alone',()=>{
+  setRuntimeScenario({eOverrides:{E31:[1]},pOverrides:{P04:'no',P15:'no',P21:'no',P28:'no',P31:'no',P36:'no',P38:'no',P42:'no'}});
+  const state=portal.api.getState();
+  state.env=null;
+  const company={scope:'company',id:null,name:'Компанія'};
+  const priorities=summaryPriorities(portal.api.buildReportHtml(company));
+  assert.equal(priorities.length,8);
+  assert.ok(priorities.every(({finding})=>finding.startsWith('За організаційним чекапом')));
+  assert.equal(new Set(priorities.map(({step})=>step)).size,8);
+});
+
+test('summary respects applicability, participation and a single adverse E31 answer',()=>{
+  for(const [eCount,eOverrides,pOverrides,expected] of [
+    [20,{}, {},0],
+    [20,{E31:[3]}, {},0],
+    [20,{E31:[1]}, {},1],
+    [19,{E31:[1]}, {},0],
+    [20,{E31:[1,...Array(19).fill('NA')]}, {},0],
+    [20,{E31:'NA',E32:'NA',E33:'NA',E34:'NA',E35:'NA'}, {P28:'no'},1],
   ]){
-    const {environment}=setRuntimeScenario({eOverrides,pOverrides});
-    portal.api.render();
-    for(const html of [portal.app.innerHTML,portal.api.buildReportHtml(environment)]){
-      const summary=html.slice(html.indexOf('class="profile-executive-summary"'),html.indexOf('Детальні результати за модулями',html.indexOf('class="profile-executive-summary"')));
-      assert.ok(summary.length>0);
-      assert.equal(summary.includes(finding),hasFinding);
-      assert.equal(summary.includes(action),hasFinding);
-      assert.equal(summary.includes(flexibility),hasFlexibility);
-      if(hasFinding)assert.ok(!summary.includes('Перевірити на робочих прикладах, як у цьому середовищі на практиці вдається встановлювати спільні вимоги'));
+    const {environment}=setRuntimeScenario({eCount,eOverrides,pOverrides});
+    environment.invitedTotal=200;
+    environment.invitedManagers=50;
+    const rows=portal.api.actualResultModel();
+    if(eCount===20&&eOverrides.E31?.length===1&&eOverrides.E31[0]===1)assert.equal(rows[6].e,'Ясно');
+    if(eOverrides.E31==='NA')assert.equal(rows[6].e,'Туман');
+    const report=portal.api.buildReportHtml(environment);
+    assert.match(report,/Що робити за низької участі/);
+    const priorities=summaryPriorities(report);
+    assert.equal(priorities.length,expected);
+    if(!expected)assert.match(report,/За доступними результатами першочергових сигналів не виявлено/);
+    if(eOverrides.E31==='NA')assert.match(priorities[0].step,/залучити працівників/i);
+    if(eCount===20&&eOverrides.E31?.length===1&&eOverrides.E31[0]===1){
+      assert.match(priorities[0].finding,/неприйнятне ставлення/);
+      assert.doesNotMatch(JSON.stringify(priorities),/\d|інцидент/);
     }
   }
 });
@@ -1408,8 +1461,8 @@ test('approved E31 recommendations distinguish missing, neutral, and adverse ans
   }
   const {environment}=setRuntimeScenario({eOverrides:{E31:1},pOverrides:{P13:'no',P15:'no'}});
   const report=portal.api.buildReportHtml(environment);
-  assert.match(report,/Організаційний чекап також показав, що в компанії бракує правил поважної взаємодії/);
-  assert.match(report,/Визначити, яку поведінку компанія вважає неприйнятною/);
+  assert.match(report,/за організаційним чекапом бракує правил поважної взаємодії/);
+  assert.match(report,/Погодити правила реагування на неприйнятну поведінку, які визначають конфіденційний канал/);
   assert.doesNotMatch(report,/за твердженням про справедливе ставлення незалежно від особистих обставин \(модуль 4, E20\)/);
 });
 
