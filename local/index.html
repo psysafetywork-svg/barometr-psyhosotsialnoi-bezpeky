@@ -4806,10 +4806,10 @@ function profileSummaryHtml(analysis,rows,report=false){
  const gaps=profileSummaryDataGaps(analysis.input,analysis.input.environmentId===null);
  const findings=new Set(gaps.map(g=>g.finding)),steps=new Set(gaps.map(g=>g.step));
  const parts=[['Пріоритетні сигнали',summary.signals.filter(t=>!findings.has(t))],
-  ['Рекомендовані першочергові дії',summary.steps.filter(t=>!steps.has(t))],
-  ['Прогалини в даних',gaps.map(g=>[g.finding,g.step].filter(Boolean).join(' '))]];
+  ['Рекомендовані першочергові дії',summary.steps.filter(t=>!steps.has(t))]];
  const body=parts.filter(([,items])=>items.length).map(([title,items])=>'<section class="pf-summary"><'+sub+'>'+title+'</'+sub+'>'+profileV45List(items)+'</section>').join('');
  const overview=summary.overview?'<p>'+h(summary.overview)+'</p>':'';
+ if(!overview&&!body)return '';
  return '<section class="profile-executive-summary"><'+level+'>Ключові висновки та рекомендації</'+level+'>'+overview+body+'</section>';
 }
 const PROFILE_SUMMARY_CSS=`

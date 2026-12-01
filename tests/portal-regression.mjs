@@ -1413,12 +1413,17 @@ test('approved E31 recommendations distinguish missing, neutral, and adverse ans
   assert.doesNotMatch(report,/за твердженням про справедливе ставлення незалежно від особистих обставин \(модуль 4, E20\)/);
 });
 
-test('approved gaps and P40 cases reflect the evidence already captured',()=>{
+test('checkup limitations stay in the module details and P40 reflects the evidence already captured',()=>{
   for(const [answer,practiceCheck] of [['insufficient',true],[undefined,false]]){
-    const {environment}=setRuntimeScenario({pOverrides:{P08:answer}});
-    const report=portal.api.buildReportHtml(environment);
-    assert.equal(report.includes('Попросіть когось із керівників команд описати недавній випадок'),practiceCheck);
-    assert.equal(report.includes('У збереженому організаційному чекапі немає відповіді'),!practiceCheck);
+    const {environment}=setRuntimeScenario({pOverrides:{P08:answer},eOverrides:{E21:'NA'}});
+    portal.api.render();
+    for(const html of [portal.app.innerHTML,portal.api.buildReportHtml(environment)]){
+      assert.doesNotMatch(html,/Прогалини в даних/);
+      const details=html.slice(html.indexOf('Детальні результати за модулями'));
+      assert.equal(details.includes('Попросіть когось із керівників команд описати недавній випадок'),practiceCheck);
+      assert.equal(details.includes('В організаційному чекапі немає відповіді, чи компанія перевіряє'),!practiceCheck);
+      assert.match(details,/За цими питаннями недостатньо застосовних даних для оцінювання/);
+    }
   }
   for(const [confirmed,known,expected] of [
     [true,true,/погодити заходи запобігання/],
