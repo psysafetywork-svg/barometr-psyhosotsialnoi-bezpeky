@@ -701,6 +701,25 @@ test('plan is isolated by period and export contains action description',()=>{
   assert.equal(rows.length,2);
 });
 
+test('Excel groups saved actions by module without changing their order in the Plan',()=>{
+  const {M}=portal.api;
+  const labels=['Ручна дія',M[2],M[5],M[1],M[6],M[0],M[2],M[4],M[3],M[1],'Ручна дія'];
+  const r=research({plan:labels.map((label,index)=>({
+    id:'action-'+index,periodId:'period-1',envId:null,
+    module:label==='Ручна дія'?'Додано вручну':label,
+    action:'Дія '+index,priority:index===3?'Високий':'',
+    status:'Не розпочато'
+  }))});
+  const state={screen:'plan',r,env:null,module:1,modal:null,demo:false,returnResearch:null};
+  portal.api.setState(state);
+  const rows=portal.api.planRows().slice(1);
+  assert.deepEqual(Array.from(rows,row=>row[3]),[5,3,9,1,6,8,7,2,4,0,10].map(index=>'Дія '+index));
+  assert.equal(rows.find(row=>row[3]==='Дія 3')[5],'Високий');
+  assert.deepEqual(r.plan.map(card=>card.action),labels.map((_,index)=>'Дія '+index));
+  state.planScopePeriod='period-1';state.planScope='manual';
+  assert.deepEqual(Array.from(portal.api.planRows().slice(1),row=>row[3]),['Дія 0','Дія 10']);
+});
+
 test('legacy plan actions are assigned to the period that owns their environment',()=>{
   const p1={id:'p1',label:'Перший',start:'2026-01-01',end:'2026-01-31',envs:[{id:'e1',name:'Офіс',emp:20,man:0,invE:20,invL:0,survey:{}}],checkup:{answers:{},notes:{},done:false}};
   const p2={id:'p2',label:'Другий',start:'2026-02-01',end:'2026-02-28',envs:[{id:'e2',name:'Склад',emp:20,man:0,invE:20,invL:0,survey:{}}],checkup:{answers:{},notes:{},done:false}};

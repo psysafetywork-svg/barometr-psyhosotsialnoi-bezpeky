@@ -1067,8 +1067,13 @@ function planXlsxBytes(rows){
   ])
 }
 function planRows(){
+  const moduleRank=name=>{
+    const index=M.indexOf(name);
+    return index===-1?M.length:index;
+  };
+  const actions=profileV45ExportPlan().sort((a,b)=>moduleRank(a.module)-moduleRank(b.module));
   return [['Робоче середовище','Модуль','Проблемний аспект','Організаційна дія','Опис дії','Пріоритетність','Відповідальний','Термін реалізації','Показник виконання','Статус','Підстава'],
-    ...profileV45ExportPlan().map(x=>[x.envId?((period().envs||[]).find(e=>e.id===x.envId)?.name||'Невідоме середовище'):'Загальна дія',x.module,x.aspect,x.action,x.description||'',x.priority||'',x.owner||'',x.due||'',x.indicator||'',x.status,profileV45PlanSourceLabels(x).join(' · ')])]
+    ...actions.map(x=>[x.envId?((period().envs||[]).find(e=>e.id===x.envId)?.name||'Невідоме середовище'):'Загальна дія',x.module,x.aspect,x.action,x.description||'',x.priority||'',x.owner||'',x.due||'',x.indicator||'',x.status,profileV45PlanSourceLabels(x).join(' · ')])]
 }
 function downloadPlanXlsx(){
   const rows=planRows();
