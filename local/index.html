@@ -1812,7 +1812,8 @@ document.addEventListener('click',async e=>{
     if(el){
       el.classList.toggle('open');
       b.setAttribute('aria-expanded',String(el.classList.contains('open')));
-      b.textContent=el.classList.contains('open')?'Згорнути інтерпретацію':'Переглянути інтерпретацію';
+      const label=b.classList.contains('profile-interpretation-toggle')?'інтерпретацію та рекомендації':'інтерпретацію';
+      b.textContent=(el.classList.contains('open')?'Згорнути ':'Переглянути ')+label;
     }
     return;
   }
