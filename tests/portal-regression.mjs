@@ -915,7 +915,7 @@ test('F02 partial NA remains visible even with no adverse signals',()=>{const {e
 for(const [code,id,terms] of [
   ['E09','M2-D1',[/поточне навантаження/,/строк, пріоритет, обсяг або розподіл/]],
   ['E10','M2-D2',[/недавніх рішень/,/ризики/]],
-  ['E14','M3-D1',[/бути собою/,/взаємодії чи організації/]],
+  ['E14','M3-D1',[/конфіденційних розмовах/,/конкретну зміну в роботі команди/]],
   ['L04','M2-D3',[/кількість прямих підлеглих/,/інші робочі обов’язки/]],
   ['L06','M2-D4',[/бюджету, обладнання/,/рішення іншого рівня/]],
   ['L17','M6-D1',[/практичне навчання/,/межами їхньої ролі/]],
@@ -1837,4 +1837,26 @@ test('E10 safety wording agrees across the profile, action card and XLSX',async(
  assert.ok(card.indicator.includes(check));assert.doesNotMatch(card.indicator,/E10|безпечність роботи/);
  const xlsx=Buffer.from(portal.api.planXlsxBytes(portal.api.planRows()));
  for(const text of [aspect,title,step1,step2,check])assert.ok(xlsx.includes(Buffer.from(text)),text);
+});
+
+test('E14 agreed diagnostic wording appears in the profile, new plan action and XLSX',async()=>{
+ const {environment}=setSurveyIssueScenario('E14');
+ const a=portal.api.barometerSemanticInterpretation();
+ const act=a.actions.find(x=>x.id==='M3-D1');
+ const title="З’ясувати, що заважає працівникам відкрито висловлюватися в команді",step1="У конфіденційних розмовах або короткому анонімному опитуванні з’ясувати, чи є ситуації, у яких працівники утримуються від висловлення думки або пропозиції через побоювання, як на це відреагують. Уточнити, що саме їх стримує.",step2="Якщо виявлено перешкоду, погодити конкретну зміну в роботі команди й визначити, коли та як перевірити її результат.",example="Наприклад, якщо працівників перебивають або їхні пропозиції відхиляють без пояснення, погодити правило для нарад: дати людині завершити думку й пояснити, чому пропозицію прийняли, відклали або відхилили.",check="З’ясовано, чи є робочі ситуації, у яких працівники стримуються через побоювання негативної реакції. Якщо перешкоду підтверджено, погоджено конкретну зміну й проведено повторну перевірку: чи застосовують зміну на практиці та чи стало працівникам легше висловлюватися в цих ситуаціях.";
+ assert.equal(act.title,title);
+ const group=portal.api.profileV45ActionGroups(a.modules[3]).find(g=>g.id==='M3-D1');
+ for(const step of [step1,step2,example])assert.ok(group.steps.some(x=>x.text===step),step);
+ assert.ok(group.checks.some(x=>x.text===check));
+ const report=portal.api.buildReportHtml(environment);
+ for(const copy of [title,step1,step2,example,check])assert.ok(report.includes(copy),copy);
+ assert.doesNotMatch(report,/загальну небезпечність обговорень/);
+ const button={dataset:{a:'add-routed-action',m:'3',target:'M3-D1'},replaceWith(){}};
+ await portal.listeners.get('click')({target:{closest(){return button}}});
+ const [card]=portal.api.getState().r.plan;
+ assert.equal(card.action,title);
+ for(const step of [step1,step2,example])assert.ok(card.description.includes(step),step);
+ assert.ok(card.indicator.includes(check));
+ const xlsx=Buffer.from(portal.api.planXlsxBytes(portal.api.planRows()));
+ for(const copy of [title,step1,step2,example,check])assert.ok(xlsx.includes(Buffer.from(copy)),copy);
 });
