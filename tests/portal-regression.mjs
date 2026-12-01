@@ -1860,3 +1860,40 @@ test('E14 agreed diagnostic wording appears in the profile, new plan action and 
  const xlsx=Buffer.from(portal.api.planXlsxBytes(portal.api.planRows()));
  for(const copy of [title,step1,step2,example,check])assert.ok(xlsx.includes(Buffer.from(copy)),copy);
 });
+
+test('module 7 conditions action transfers the approved wording from the profile to the Plan and XLSX',async()=>{
+ const title='Організувати усунення небезпечних умов праці та бар’єрів доступності.';
+ const steps=[
+  'Разом із фахівцями з безпеки праці та охорони здоров’я і працівниками розглянути конкретні робочі ситуації. З’ясувати, що створює небезпеку, а що ускладнює доступ до робочого місця, користування обладнанням чи цифровими інструментами або виконання завдань.',
+  'За безпосередньої загрози одразу забезпечити захист працівників. Якщо безпеку неможливо забезпечити, призупинити відповідну роботу. Якщо усунення небезпеки потребує часу, запровадити тимчасові заходи захисту до впровадження постійного рішення.',
+  'Для кожної підтвердженої проблеми погодити захід і строк виконання та визначити, хто відповідає за реалізацію.',
+ ];
+ const check='Повторна перевірка тих самих робочих ситуацій за участю працівників підтвердила, що джерело небезпеки усунено або впроваджені заходи забезпечують захист, а виявлені бар’єри доступності усунено. Якщо постійне рішення ще впроваджується, перевірити, чи тимчасові заходи захищають працівників і чи дотримуються погодженого строку.';
+ const scenarios=[
+  {eOverrides:{E32:1}},
+  {lOverrides:{L19:1}},
+  {pOverrides:{P41:'partial'}},
+  {eOverrides:{E32:1,E33:1},lOverrides:{L19:1},pOverrides:{P41:'no'}},
+ ];
+ for(const scenario of scenarios){
+  const {environment}=setRuntimeScenario(scenario);
+  const analysis=portal.api.barometerSemanticInterpretation();
+  const group=portal.api.profileV45ActionGroups(analysis.modules[7]).find(g=>g.id==='M7-A1');
+  assert.equal(group.title,title);
+  assert.deepEqual(Array.from(group.steps,x=>x.text).filter(text=>steps.includes(text)),steps);
+  assert.equal(group.checks.filter(x=>x.text===check).length,1);
+  portal.api.render();
+  for(const html of [portal.app.innerHTML,portal.api.buildReportHtml(environment)]){
+   for(const text of [title,...steps,check])assert.ok(html.includes(text),text);
+  }
+  const button={dataset:{a:'add-routed-action',m:'7',target:group.id},replaceWith(){}};
+  await portal.listeners.get('click')({target:{closest(){return button}}});
+  const [card]=portal.api.currentPlan();
+  assert.equal(card.action,title);
+  assert.equal(card.description,[group.action.basisText,...group.steps.map(({text})=>'• '+text)].join('\n'));
+  assert.ok(card.indicator.includes(check));
+  assert.ok(group.checks.every(({text})=>card.indicator.includes(text)));
+  const xlsx=Buffer.from(portal.api.planXlsxBytes(portal.api.planRows()));
+  for(const text of [title,...steps,check])assert.ok(xlsx.includes(Buffer.from(text)),text);
+ }
+});
