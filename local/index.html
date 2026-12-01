@@ -3806,9 +3806,6 @@ function profileV45Module(input,mid,units,actions,p12Scenario){
  }
  if(checkupOnly&&practicesFull)sections.attention=[];
  if(allFavorable)sections.attention=[];
- if(input.P.done&&practices.every(p=>['no','partial'].includes(input.P.answers[p.code]))){
-  sections.checks.push({text:'У повторному організаційному чекапі перевірено реалізацію погоджених змін за всіма шістьма практиками та їх фактичне застосування '+(input.environmentId==null?'в компанії.':'в цьому робочому середовищі.'),codes:practices.map(p=>p.code),units:['practice-review'],route:null});
- }
  if(mid===7&&profileP40OutsideEnvironment(input)){
   sections.alignment.push('За організаційним чекапом компанії практика захисту від агресії, насильства й домагань з боку третіх осіб '+(input.P.answers.P40==='no'?'не реалізована':'реалізована частково')+'. За наявними даними такий ризик для цього робочого середовища не підтвердився.');
  }
@@ -3957,7 +3954,7 @@ const PROFILE_LAYOUT_CSS=`.pf-card,.pf-action,.pf-summary{border:1px solid #ddd9
  .pf-items{margin:6px 0}
  .report-map-guide{font-size:.94em}
  .pf-map small{font-weight:400}
- .pf-followup,.pf-review{break-inside:avoid}
+ .pf-followup{break-inside:avoid}
  .pf-followup{padding:6px 10px;margin:4px 0}
  .pf-followup h3{font-size:1em;margin:0 0 3px}
  .pf-followup p{margin:2px 0;orphans:3;widows:3}
@@ -4038,11 +4035,7 @@ function profileFollowup(eobj){
 }
 function profileV45ActionSections(row,mod,interactive,empty){
  const groups=profileV45ActionGroups(mod);
- if(!groups.some(g=>g.steps.length)){
-  const checks=groups.flatMap(g=>g.checks).filter(c=>c.kind!=='repeat-rule');
-  return '<p>'+h(empty)+'</p>'+(checks.length?'<h5>Як перевірити результат</h5>'+profileV45List(checks):'');
- }
- const standaloneChecks=groups.filter(g=>!g.steps.length).flatMap(g=>g.checks).filter(c=>c.kind!=='repeat-rule');
+ if(!groups.some(g=>g.steps.length))return '<p>'+h(empty)+'</p>';
  const cards=groups.filter(g=>g.steps.length).map(({id,title,action,steps,checks},index)=>{
   const left='<div><h5>'+(index+1)+'. '+h(title)+'</h5>'+profileV45List(steps)+'</div>';
   const checkList=profileV45List(checks.filter(c=>c.kind!=='repeat-rule'));
@@ -4055,7 +4048,7 @@ function profileV45ActionSections(row,mod,interactive,empty){
   }
   return '<article class="pf-action"><div class="pf-action-cols">'+left+right+'</div>'+control+'</article>';
  }).join('');
- return cards+(standaloneChecks.length?'<div class="pf-review"><h5>Повторна перевірка результатів модуля</h5>'+profileV45List(standaloneChecks)+'</div>':'');
+ return cards;
 }
 function profileV45ModuleHtml(row,mod,interactive=false){
  const eobj=env(S.env)||profileV45CompanyTarget(),sr=getSurveyResults(eobj);
