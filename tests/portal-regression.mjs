@@ -1434,10 +1434,10 @@ test('ordinary partial practices stay in the module and P12 assesses training ap
   const module=portal.api.barometerSemanticInterpretation().modules[2];
   assert.ok(module.problemCodes.includes('P07'));
   assert.ok(module.problemCodes.includes('P12'));
-  assert.ok(module.sections.steps.some(({text})=>text.includes('Переглянути програму навчання й розвитку керівників команд')));
-  assert.ok(module.sections.steps.some(({text})=>text.includes('знеособлених робочих прикладах')));
-  assert.ok(module.sections.checks.some(({text})=>text.includes('погоджують, що можна перенести')));
-  assert.match(report,/Переглянути програму навчання й розвитку керівників команд/);
+  assert.ok(module.sections.steps.some(({text})=>text.includes('Обговорити з керівниками команд кілька недавніх ситуацій')));
+  assert.ok(module.sections.steps.some(({text})=>text.includes('знеособлений зворотний зв’язок працівників')));
+  assert.ok(module.sections.checks.some(({text})=>text.includes('чи змогли вони скористатися новими повноваженнями')));
+  assert.match(report,/Забезпечити керівників команд ресурсами, повноваженнями та підтримкою/);
 });
 
 test('P40 appears in the summary only for a confirmed local gap',()=>{
@@ -2020,4 +2020,44 @@ test('confidential reporting terminology stays explicit in the portals, profile,
   assert.ok(description.includes(wording));
   const xlsx=Buffer.from(portal.api.planXlsxBytes(portal.api.planRows()));
   assert.ok(xlsx.includes(Buffer.from(wording)));
+});
+
+test('P12 management support flows from both kinds of profile to new Plan cards and XLSX',async()=>{
+  const title="Забезпечити керівників команд ресурсами, повноваженнями та підтримкою для управління людьми",step1="Обговорити з керівниками команд кілька недавніх ситуацій, у яких їм було складно виконати управлінське завдання. Наприклад, перерозподілити роботу в перевантаженій команді, владнати конфлікт або пояснити працівникам зміни в організації роботи. За наявності використати знеособлений зворотний зв’язок працівників і підсумки командних обговорень.",step2="З’ясувати, чого бракувало в кожній ситуації: часу, людей, інформації, повноважень змінити пріоритети або строки, навичок для складної розмови чи можливості вчасно отримати допомогу.",step3="Узгодити з відповідальними за ці рішення, що має змінити компанія. Наприклад, визначити, у яких межах керівники команд можуть переглядати строки та хто і в який строк розглядає запити щодо перевантаження.",check="Після впровадження організаційних змін обговорити з керівниками команд схожі робочі ситуації. З’ясувати, чи змогли вони скористатися новими повноваженнями, ресурсами або підтримкою, чи це допомогло розв’язати проблему та які перешкоди ще залишаються.";
+  for(const opt of [
+    {eCount:0,lCount:0,pOverrides:{P12:'no'}},
+    {eCount:0,lCount:0,pOverrides:{P12:'partial'}},
+    {pOverrides:{P12:'partial'}},
+    {eOverrides:{E07:1},lOverrides:{L04:1},pOverrides:{P12:'no'}},
+    {eOverrides:{E09:1},lOverrides:{L06:1},pOverrides:{P12:'partial'}},
+    {pOverrides:{P09:'partial',P10:'no',P12:'partial'}},
+  ]){
+    const {environment}=setRuntimeScenario(opt);
+    const company=opt.eCount===0?{scope:'company',id:null,name:'Компанія'}:null;
+    if(company)portal.api.getState().env=null;
+    const a=portal.api.barometerSemanticInterpretation();
+    const g=portal.api.profileV45ActionGroups(a.modules[2]).find(g=>g.id==='M2-A3');
+    assert.equal(g.title,title);
+    assert.ok(g.steps.some(s=>s.text===step1));
+    assert.ok(g.steps.some(s=>s.text===step2));
+    const last=g.steps.find(s=>s.text.startsWith(step3)).text;
+    assert.ok(g.checks.some(s=>s.text===check));
+    assert.equal(last.includes('Якщо бракує конкретних навичок'),!opt.pOverrides.P09);
+    assert.equal(g.steps.filter(s=>s.text===step1).length,1);
+    const marker='data-a="add-routed-action" data-m="2" data-target="M2-A3"';
+    const web=portal.api.barometerSemanticModuleMarkup(portal.api.actualResultModel()[1]);
+    assert.ok(web.includes(marker));
+    for(const h of [web,portal.api.buildReportHtml(company||environment)]){
+      for(const t of [title,step1,step2,last,check])assert.ok(h.includes(t),t);
+      assert.doesNotMatch(h,/не охоплено перевіркою|Є результати регулярних перевірок роботи керівників/);
+    }
+    const button={dataset:{a:'add-routed-action',m:'2',target:'M2-A3'},replaceWith(){}};
+    await portal.listeners.get('click')({target:{closest(){return button}}});
+    const [card]=portal.api.currentPlan();
+    assert.equal(card.action,title);
+    for(const t of [step1,step2,last])assert.ok(card.description.includes(t));
+    assert.ok(card.indicator.includes(check));
+    const xlsx=Buffer.from(portal.api.planXlsxBytes(portal.api.planRows()));
+    for(const t of [title,step1,step2,last,check])assert.ok(xlsx.includes(Buffer.from(t)),t);
+  }
 });
