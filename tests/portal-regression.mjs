@@ -1336,7 +1336,8 @@ test('confidential reporting recommendation follows P15 and is shared between mo
         const summaryEnd=html.indexOf('Детальні результати за модулями',summaryStart);
         const summary=html.slice(summaryStart,summaryEnd);
         const summaryStep=answer==='no'?'Запровадити конфіденційний канал для повідомлень':
-          ['full','partial'].includes(answer)?'Перевірити доступність конфіденційного каналу для звернень':
+          answer==='partial'?'Перевірити на навчальному сценарії, чи можна знайти конфіденційний канал':
+          answer==='full'?'Перевірити доступність конфіденційного каналу для звернень':
           'З’ясувати у відповідальних за розгляд звернень, чи діє конфіденційний канал';
         assert.equal(summary.split(summaryStep).length-1,1);
         assert.equal(summary.split('Рекомендовані першочергові дії').length-1,1);
@@ -1375,6 +1376,35 @@ test('profile summary keeps one action next to each signal and matches the expor
   const checkup=priorities.find(({step})=>step.startsWith('Запросити працівників'));
   assert.match(checkup.finding,/Організаційний чекап показав, що компанія не залучає працівників до оцінювання психосоціальних ризиків/);
   assert.doesNotMatch(JSON.stringify(priorities),/\d|відсотк|інцидентів/);
+});
+
+test('partial checkup recommendations name each practice and give a distinct way to verify it',()=>{
+  const pOverrides=Object.fromEntries(portal.api.P_LIST.map(({code})=>[code,'partial']));
+  const {environment}=setRuntimeScenario({pOverrides});
+  portal.api.render();
+  const priorities=summaryPriorities(portal.app.innerHTML);
+  const report=portal.api.buildReportHtml(environment);
+  assert.deepEqual(priorities,summaryPriorities(report));
+  assert.equal(priorities.length,42);
+  assert.equal(new Set(priorities.map(({step})=>step)).size,42);
+  assert.ok(priorities.every(({finding,step})=>finding.includes('частково або нерівномірно')&&
+    step.includes('якої складової бракує, де її застосовують нерівномірно')));
+  const p07=priorities.find(({finding})=>finding.includes('спільний порядок для керівників команд'));
+  assert.match(p07.finding,/розподілу завдань.*обговорення навантаження.*зворотного зв’язку.*реагування на повідомлення.*за межі повноважень/);
+  assert.match(p07.step,/із працівниками й керівниками кількох команд розглянути недавні приклади/);
+  assert.equal(report.split('можна провести коротке анонімне опитування з окремим запитанням').length-1,1);
+  const noPartial=setRuntimeScenario().environment;
+  assert.doesNotMatch(portal.api.buildReportHtml(noPartial),/можна провести коротке анонімне опитування з окремим запитанням/);
+});
+
+test('combined survey and partial checkup signals keep the practice-specific verification',()=>{
+  const {environment}=setRuntimeScenario({eOverrides:{E31:[1],E34:1},pOverrides:{P15:'partial',P42:'partial'}});
+  const priorities=summaryPriorities(portal.api.buildReportHtml(environment));
+  assert.equal(priorities.length,2);
+  const channel=priorities.find(({finding})=>finding.includes('конфіденційний канал'));
+  assert.match(channel.step,/навчальному сценарії.*без звернення до свого керівника.*захисту від негативних наслідків/);
+  const readiness=priorities.find(({finding})=>finding.includes('порядок оповіщення'));
+  assert.match(readiness.step,/під час тренування.*оповіщення.*отримують допомогу.*якої складової бракує/i);
 });
 
 test('summary groups workload findings when a single verification covers both',()=>{
