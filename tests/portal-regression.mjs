@@ -253,7 +253,7 @@ test('report uses final semantic action wording when E and P support an action',
   assert.match(report,/Рекомендовані організаційні дії/);
   assert.match(report,/визначити критерії оплати й преміювання/);
   assert.match(report,/критерії оцінювання, оплати й заохочень/);
-  assert.match(report,/Для оцінювання забезпечити однакове застосування визначених правил/);
+  assert.match(report,/чи однаково застосовують критерії оцінювання роботи у схожих ситуаціях/);
 });
 
 test('P40 follow-up renders immediately after selecting not implemented',()=>{
@@ -507,13 +507,13 @@ test('E16 routes primarily to the new pay-equity thematic recommendation',()=>{
   setSurveyIssueScenario('E16');
   const links=Array.from(portal.api.FINE_ITEMS.E16.links,link=>({target:link.target,role:link.role}));
   assert.deepEqual(links,[
-    {target:'THEME:Перевірити обґрунтованість оплати за працю рівної цінності',role:'primary'},
+    {target:'THEME:Перевірити обґрунтованість оплати за роботу рівної цінності',role:'primary'},
     {target:'P19',role:'supporting'},
     {target:'P24',role:'conditional'},
   ]);
   const action=portal.api.selectedActions(4)[0];
   assert.equal(action.id,'M4-A1');
-  assert.equal(action.title,'Перевірити обґрунтованість оплати за працю рівної цінності');
+  assert.equal(action.title,'Перевірити обґрунтованість оплати за роботу рівної цінності');
   assert.deepEqual(Array.from(action.basis_codes),['E16']);
   for(const term of ["оплати й преміювання","роботу рівної цінності"])assert.ok(action.action.includes(term));
   assert.match(action.check,/Повторне опитування/);;
@@ -858,7 +858,7 @@ test('semantic v2 keeps five active aspects in one module',()=>{const a=portal.a
 test('semantic v2 C01 replaces duplicate change actions',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E05:'S',E24:'S'}}));assert.ok(a.actions.some(x=>x.id==='C01'));assert.ok(!a.actions.some(x=>x.id==='M1-A3'));assert.ok(!a.actions.some(x=>x.id==='M5-A3'))});
 test('H01 C01 preserves independent emergency action M7-A3',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E05:'S',E24:'S',E34:'S'}}));const ids=a.actions.map(x=>x.id);assert.ok(ids.includes('C01'));assert.ok(ids.includes('M7-A3'),'Do not lose emergency action when merging change actions');assert.ok(!ids.includes('M1-A3'));assert.ok(!ids.includes('M5-A3'))});
 test('H01 C01 preserves other independent actions as well',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E05:'S',E24:'S',E16:'S',E34:'S'}}));const ids=a.actions.map(x=>x.id);assert.ok(ids.includes('C01'));assert.ok(ids.includes('M4-A1'),'Do not lose fairness action');assert.ok(ids.includes('M7-A3'),'Do not lose emergency action');assert.ok(!ids.includes('M1-A3'));assert.ok(!ids.includes('M5-A3'))});
-test('semantic v2 adaptive M4-A1 shows only relevant E17 steps',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E17:'S'}})),x=a.actions.find(x=>x.id==='M4-A1');assert.ok(x);assert.ok(x.steps.some(s=>/робота лишається непоміченою/.test(s)));assert.ok(!x.steps.some(s=>/оплати і преміювання/.test(s)))});
+test('semantic v2 adaptive M4-A1 shows only relevant E17 steps',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E17:'S'}})),x=a.actions.find(x=>x.id==='M4-A1');assert.ok(x);assert.ok(x.steps.some(s=>/який внесок залишається непоміченим/.test(s)));assert.ok(!x.steps.some(s=>/оплати й преміювання|роботу рівної цінності/.test(s)))});
 test('semantic v2 P35 and P36 keep their action subsets separate',()=>{const p35=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P35:'G'}})).actions.find(x=>x.id==='M6-A3');assert.ok(p35);assert.ok(!p35.steps.some(s=>/травматич/.test(s)));const p36=portal.api.barometerSemanticInterpretation(semanticFixture({p:{P36:'G'}})).actions.find(x=>x.id==='M6-A3');assert.ok(p36);assert.ok(!p36.steps.some(s=>/тривалої відсутності/.test(s)))});
 test('semantic v2 E28 does not add overload steps',()=>{const x=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E28:'S'}})).actions.find(x=>x.id==='M6-A1');assert.ok(x);assert.ok(x.steps.some(s=>/неробочий час/.test(s)));assert.ok(!x.steps.some(s=>/повторюваного надмірного навантаження/.test(s)))});
 test('semantic v2 E31 and confirmed P40 stay separate',()=>{const a=portal.api.barometerSemanticInterpretation(semanticFixture({e:{E31:'S'},p:{P40:'G'},p40Applicable:true})),m=a.modules[7];assert.ok(m.problemCodes.includes('E31')&&m.problemCodes.includes('P40'));const e31=m.sections.steps.filter(x=>x.codes.includes('E31'));assert.ok(e31.length);assert.ok(e31.every(x=>!x.codes.includes('P40')));assert.doesNotMatch(e31.map(x=>x.text).join(' '),/клієнт|пасажир|пацієнт/i);const action=a.actions.find(x=>x.id==='M7-A3');assert.ok(action);assert.deepEqual(Array.from(action.basis_codes),['P40']);});
@@ -1623,7 +1623,7 @@ test('approved module recommendations appear in the report and retain their rout
     [{pOverrides:{P04:'partial'}},1,/Розглянути недавній випадок суперечливих або небезпечних вимог/,/реальній або навчальній ситуації/],
     [{eOverrides:{E09:1},lOverrides:{L06:1},pOverrides:{P12:'partial'}},2,/Розглянути з працівниками й керівниками команд недавні випадки/,/Коли команда отримає наступне додаткове завдання/],
     [{eOverrides:{E11:1}},3,/погодьте з керівництвом компанії спільний порядок реагування/,/чи стало легше говорити про проблеми/],
-    [{eOverrides:{E17:1}},4,/погодьте з керівниками команд спільну практику визнання/,/недавні приклади доречного визнання/],
+    [{eOverrides:{E17:1}},4,/Погодити з працівниками й керівниками команд спільні правила визнання/,/недавні приклади доречного визнання/],
     [{eOverrides:{E21:3},pOverrides:{P26:'partial'}},5,/перегляньте порядок погоджень і звітності/,/Після кількох повторень процесу/],
     [{eOverrides:{E30:1}},6,/пройдіть шлях від запису до отримання психологічної допомоги/,/чи усунено прогалини в порядку запису/],
     [{pOverrides:{P38:'no'}},7,/відповідає за виконання кожного заходу/,/чи допоміг він зменшити ризик/],
@@ -1761,4 +1761,42 @@ test('C01 wording propagates from the live analysis to a new plan card and sprea
   const updated=Buffer.from(portal.api.planXlsxBytes(portal.api.planRows()));
   assert.ok(updated.includes(Buffer.from(card.description)));
   assert.ok(updated.includes(Buffer.from(card.indicator)));
+});
+
+test('fairness recommendations are consistent across the profile, report and action-plan export',async()=>{
+  const {environment}=setRuntimeScenario({eOverrides:{E16:1,E17:1,E18:1},pOverrides:{P19:'partial',P20:'no',P24:'partial'}});
+  const module=portal.api.barometerSemanticInterpretation().modules[4];
+  const group=portal.api.profileV45ActionGroups(module).find(item=>item.id==='M4-A1');
+  const oldTerminology=/порівнюв[а-яіїєґ]+ (?:рол[а-яіїєґ]+|груп[а-яіїєґ]+)|працю рівної цінності/i;
+  const expected=[/основну оплату, доплати й премії за роботу рівної цінності/,/спільні правила визнання/,/хто його розглядає та коли буде відповідь/,/критерії доступу до навчання та просування/];
+  const button={dataset:{a:'add-routed-action',m:'4',target:group.id},replaceWith(){}};
+  await portal.listeners.get('click')({target:{closest(){return button}}});
+  const card=portal.api.currentPlan()[0];
+  const description=portal.api.planRows()[1][4];
+  assert.equal(description,card.description);
+  for(const output of [portal.api.barometerSemanticModuleMarkup(portal.api.actualResultModel()[3]),portal.api.buildReportHtml(environment),description]){
+    assert.doesNotMatch(output,oldTerminology);
+    for(const pattern of expected)assert.match(output,pattern);
+  }
+});
+
+test('the fairness wording update migrates only exact generated clauses in saved cards',()=>{
+  const earlier='Для оплати і преміювання визначити зрозумілі правила та перевіряти суттєві відмінності між порівнюваними ролями.';
+  const custom=earlier+' Примітка власника.';
+  const title='Перевірити обґрунтованість оплати за працю рівної цінності';
+  const {environment}=setRuntimeScenario();
+  const r=portal.api.getState().r;
+  r.plan=[
+    {id:'old',periodId:r.current,envId:environment.id,sourceTarget:'M4-A1',action:title,description:'• '+earlier+'\n'+custom,owner:'HR',priority:'Високий'},
+    {id:'manual',periodId:r.current,action:title,description:earlier},
+  ];
+  portal.api.setState({...portal.api.getState(),r:portal.api.normalizeResearch(r)});
+  const [generated,manual]=portal.api.currentPlan();
+  assert.equal(generated.action,'Перевірити обґрунтованість оплати за роботу рівної цінності');
+  assert.match(generated.description.split('\n')[0],/^• .*за роботу рівної цінності/);
+  assert.equal(generated.description.split('\n')[1],custom);
+  assert.equal(generated.owner,'HR');
+  assert.equal(generated.priority,'Високий');
+  assert.equal(manual.action,title);
+  assert.equal(manual.description,earlier);
 });
