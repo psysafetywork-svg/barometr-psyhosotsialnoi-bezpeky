@@ -3973,6 +3973,7 @@ function profileV45ActionGroups(mod){
 }
 const PROFILE_LAYOUT_CSS=`.pf-card,.pf-action,.pf-summary{border:1px solid #ddd9d0;border-radius:12px;padding:12px 15px;margin:10px 0;background:#efede6;color:#36474b}
 .pf-card h3,.pf-card h4,.pf-summary h3,.pf-summary h4{border-left:3px solid #db922c;padding-left:9px;color:#183752;margin:0 0 6px}
+.pf-detail-guide h4{border-left:0;padding-left:0;font-size:1em;font-weight:700}.pf-detail-guide p{margin:6px 0 0}.pf-detail-guide section+section{border-top:1px solid #ddd9d0;margin-top:10px;padding-top:10px}
 .pf-summary:nth-of-type(2),.pf-actions{background:#edf0f0}.pf-summary:nth-of-type(3){background:#eeeaf4}
 .pf-action{background:white;padding:10px}.pf-action-cols{display:grid;grid-template-columns:1.15fr 1fr;gap:12px}.pf-action-cols>div+div{border-left:1px solid #ddd9d0;padding-left:12px}
 .pf-action-cols h5{font-size:1em;margin:0 0 6px;color:#183752}.pf-action ul,.pf-card ul{padding-left:1.25em;margin:4px 0}
@@ -4058,8 +4059,12 @@ function profileDetailIntro(eobj){
  const input=profileV45Input();
  const applicability=Object.entries(input.branches).some(([code,state])=>code!=='E31'&&state==='applicability'&&!input[code[0]].majorityNotApplicable?.[code])
   ?'<p>Якщо в деталях модуля бракує застосовних відповідей, з’ясуйте, чи ці твердження стосуються роботи групи. Для застосовних тверджень уточніть причину нестачі відповідей і за потреби проведіть повторне анонімне опитування.</p>':'';
- const sr=getSurveyResults(eobj),counts=profileV45AvailableColumns(eobj).includes('L')&&sr.l.totalResponses<20;
- return '<aside class="pf-card"><h4>Як уточнювати результати</h4><p>Зіставте дані з недавнім робочим прикладом. Уточніть, кого охоплює практика та де виникають труднощі. За потреби зберіть анонімний або добровільний конфіденційний зворотний зв’язок. Узагальнюйте відповіді без імен і впізнаваних деталей та пояснюйте, хто матиме доступ до інформації.</p>'+applicability+'</aside>'+(counts?'<p>На загальній карті відсотки показують середні частки за модулем. У деталях для малої групи керівників наведено цілі числа, щоб було видно, скільки відповідей у кожній категорії.</p>':'');
+ const source=profileV45SourceState(eobj).L;
+ const reading=source.kind==='available'&&source.total<20
+  ?'<section><h4>Як читати показники</h4><p>У таблицях за модулями відповіді керівників показано цілими числами. У невеликій групі навіть одна відповідь може помітно змінити відсоток, а цілі числа дають змогу одразу побачити, скільки відповідей у кожній категорії.</p></section>':'';
+ return '<aside class="pf-card pf-detail-guide">'+reading+
+  '<section><h4>Як уточнювати результати</h4><p>Розгляньте результати на прикладі конкретних робочих ситуацій. З’ясуйте, кого стосується виявлена проблема, коли вона виникає та що в організації роботи може її спричиняти або посилювати.</p>'+
+  '<p>Якщо потрібна додаткова інформація, запропонуйте анонімне опитування або добровільні конфіденційні розмови. Заздалегідь поясніть учасникам, хто матиме доступ до зібраної інформації. У підсумках подавайте лише узагальнені висновки, без імен і деталей, за якими можна впізнати людину.</p>'+applicability+'</section></aside>';
 }
 function profileFollowup(eobj){
  const sources=profileV45AvailableColumns(eobj);
