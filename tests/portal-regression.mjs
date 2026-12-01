@@ -251,7 +251,7 @@ test('report uses final semantic action wording when E and P support an action',
   const report=portal.api.buildReportHtml(environment);
   assert.match(report,/На що звернути увагу/);
   assert.match(report,/Рекомендовані організаційні дії/);
-  assert.match(report,/Для оплати і преміювання визначити зрозумілі правила/);
+  assert.match(report,/визначити критерії оплати й преміювання/);
   assert.match(report,/критерії оцінювання, оплати й заохочень/);
   assert.match(report,/Для оцінювання забезпечити однакове застосування визначених правил/);
 });
@@ -515,7 +515,7 @@ test('E16 routes primarily to the new pay-equity thematic recommendation',()=>{
   assert.equal(action.id,'M4-A1');
   assert.equal(action.title,'Перевірити обґрунтованість оплати за працю рівної цінності');
   assert.deepEqual(Array.from(action.basis_codes),['E16']);
-  for(const term of ["оплати і преміювання","порівнюваними ролями"])assert.ok(action.action.includes(term));
+  for(const term of ["оплати й преміювання","роботу рівної цінності"])assert.ok(action.action.includes(term));
   assert.match(action.check,/Повторне опитування/);;
 });
 
@@ -543,9 +543,9 @@ test('E25 uses the feedback recommendation, explains work problem, and keeps P18
   ]);
   const action=portal.api.selectedActions(5)[0];
   assert.equal(action.id,'M5-A3');
-  assert.equal(action.title,'Повідомляти про результат розгляду робочої проблеми');
+  assert.equal(action.title,'Налагодити зворотний зв’язок після повідомлення про робочу проблему');
   assert.deepEqual(Array.from(action.basis_codes),['E25']);
-  for(const term of ["коли очікувати відповіді","новий строк відповіді"])assert.ok(action.action.includes(term));
+  for(const term of ["строк відповіді","пояснення рішення","нового строку"])assert.ok(action.action.includes(term));
   assert.match(action.check,/Повторне опитування/);
   const attention=portal.api.attentionAspects(5,{e:'Буря',l:'Ясно',p:'Ясно'}).map(item=>item.topic).join(' ');
   assert.match(attention,/Під “робочою проблемою” мається на увазі ситуація/);
@@ -1370,7 +1370,7 @@ test('profile summary keeps one action next to each signal and matches the expor
   assert.deepEqual(priorities,summaryPriorities(portal.api.buildReportHtml(environment)));
   assert.equal(priorities.length,3);
   assert.equal(priorities[0].finding,'У відповідях працівників є сигнали про неприйнятне ставлення та побоювання щодо наслідків повідомлення про нього.');
-  assert.match(priorities[0].step,/у яких робочих ситуаціях, у яких формах і з боку кого.*політику запобігання.*конфіденційний канал.*неупереджений розгляд.*захист від негативних наслідків.*практичному навчанні/);
+  assert.match(priorities[0].step,/у яких робочих ситуаціях, у яких формах і з боку кого.*політику запобігання.*конфіденційний канал.*неупереджений розгляд.*захист від негативних наслідків.*практичне навчання/);
   const emergency=priorities.find(({step})=>step.includes('отримують оповіщення'));
   assert.match(emergency.finding,/прямої загрози.*отримати офіційні вказівки.*залишатися в безпеці/);
   const checkup=priorities.find(({step})=>step.startsWith('Запросити працівників'));
@@ -1386,7 +1386,7 @@ test('summary uses the approved wording only for the two survey signals and a pa
   assert.deepEqual(priorities,summaryPriorities(portal.api.buildReportHtml(environment)));
   assert.deepEqual(priorities,[{
     finding,
-    step:'Запровадити в командах спільний порядок реагування на повідомлення про робочі проблеми, незгоду чи помилки. Керівники мають вислухати працівника без осуду, погодити наступний крок і повідомити йому про результат.',
+    step:'Погодити з керівниками й працівниками, як у командах реагуватимуть на повідомлення про робочі проблеми, незгоду чи помилки. Передбачити можливість висловитися без осуду й домовитися, хто розгляне питання, коли дасть відповідь та як повідомить про результат.',
   }]);
   const withManagers=setRuntimeScenario({eOverrides:{E11:1,E12:1},lOverrides:{L09:1},pOverrides:{P14:'partial'}});
   const combined=summaryPriorities(portal.api.buildReportHtml(withManagers.environment))[0].finding;
@@ -1453,7 +1453,7 @@ test('combined survey and partial checkup signals keep the practice-specific ver
   const priorities=summaryPriorities(portal.api.buildReportHtml(environment));
   assert.equal(priorities.length,2);
   const channel=priorities.find(({finding})=>finding.includes('конфіденційний канал'));
-  assert.match(channel.step,/конфіденційний канал поза прямою лінією підпорядкування.*захист від негативних наслідків.*практичному навчанні/);
+  assert.match(channel.step,/конфіденційний канал поза прямою лінією підпорядкування.*захист від негативних наслідків.*практичне навчання/);
   const readiness=priorities.find(({finding})=>finding.includes('порядок оповіщення'));
   assert.match(readiness.step,/під час тренування.*оповіщення.*отримують допомогу.*якої складової бракує/i);
 });
@@ -1463,7 +1463,7 @@ test('summary combines the workload signals with a joint change to work planning
   const priorities=summaryPriorities(portal.api.buildReportHtml(environment));
   assert.equal(priorities.length,1);
   assert.ok(priorities.some(({finding,step})=>finding.includes('навантаження')&&
-    finding.includes('звичний обсяг роботи')&&step.includes('що відкласти чи перерозподілити')&&step.includes('переглядає строк або обсяг роботи')));
+    finding.includes('звичний обсяг роботи')&&step.includes('що відкласти чи перерозподілити')&&step.includes('перегляд строку чи обсягу роботи')));
 });
 
 test('summary recommends organizational actions for concerns about pay and access',()=>{
@@ -1472,10 +1472,10 @@ test('summary recommends organizational actions for concerns about pay and acces
   const priorities=summaryPriorities(portal.app.innerHTML);
   assert.deepEqual(priorities,summaryPriorities(portal.api.buildReportHtml(environment)));
   const pay=priorities.find(({finding})=>finding.includes('оплату несправедливою'));
-  assert.match(pay.step,/оцінити роботи за єдиними критеріями.*усунути виявлені необґрунтовані відмінності в оплаті за роботу рівної цінності/i);
+  assert.match(pay.step,/оцінювання робіт за єдиними критеріями.*усунути виявлені необґрунтовані відмінності в оплаті за роботу рівної цінності/i);
   const access=priorities.find(({finding})=>finding.includes('однаковий доступ'));
   assert.match(access.finding,/працівники, які виконують подібні завдання, не завжди мають однаковий доступ/);
-  assert.match(access.step,/інструкції, робочі дані та інструменти.*Надати до них доступ.*призначити відповідального/);
+  assert.match(access.step,/інструкції, робочі дані та інструменти.*надати доступ.*хто усуватиме перешкоди/);
   assert.doesNotMatch(access.finding+' '+access.step,/схожих ролях|команди, зміни/);
 });
 
@@ -1586,7 +1586,7 @@ test('approved E31 recommendations distinguish missing, neutral, and adverse ans
   const {environment}=setRuntimeScenario({eOverrides:{E31:1},pOverrides:{P13:'no',P15:'no'}});
   const report=portal.api.buildReportHtml(environment);
   assert.match(report,/за організаційним чекапом бракує правил поважної взаємодії/);
-  assert.match(report,/запровадити або оновити політику запобігання й заходи для виявлених ситуацій.*конфіденційний канал поза прямою лінією підпорядкування/);
+  assert.match(report,/погодити з керівництвом політику запобігання або оновлення до неї та заходи для виявлених ситуацій.*конфіденційний канал поза прямою лінією підпорядкування/);
   assert.doesNotMatch(report,/за твердженням про справедливе ставлення незалежно від особистих обставин \(модуль 4, E20\)/);
 });
 
@@ -1669,4 +1669,25 @@ test('majority not applicable is reported per item and survey group at strictly 
   const markup=portal.api.barometerSemanticModuleMarkup(portal.api.actualResultModel()[0]);
   assert.match(markup,/6 із 10 опитаних керівників команд обрали «Не стосується моєї роботи»/);
   assert.equal(markup.split('Визначте, для кого цей аспект актуальний').length,2);
+});
+
+test('recommendations address the study owner across individual signals and linked priorities',()=>{
+  // Findings and outcome checks can legitimately describe what a manager does.
+  // In action copy the manager may be a partner, not the person being instructed.
+  const managerDirective=/(?:^|[.!?]\s+)(?:Керівники(?: команд)? (?:мають|повинні)|Керівникам(?: команд)? (?:дякувати|погодити|запрошувати)|Керівник разом із командою звіряє|Своєчасно (?:дякувати|відзначайте)|Використовувати конкретні приклади виконаної роботи)/u;
+  for(const {code} of [...portal.api.SURVEY_ITEMS,...portal.api.P_LIST]){
+    const isPractice=code.startsWith('P');
+    const input=semanticFixture({[code[0].toLowerCase()]:{[code]:isPractice?'G':'S'},p40Applicable:true});
+    const model=portal.api.barometerSemanticInterpretation(input);
+    const steps=Object.values(model.modules).flatMap(module=>module.sections.steps.map(entry=>entry.text));
+    assert.ok(steps.length,code);
+    for(const text of steps)assert.doesNotMatch(text,managerDirective,code);
+  }
+  const {environment}=setRuntimeScenario({eOverrides:{E09:1,E26:1,E11:1,E12:1},pOverrides:{P31:'partial',P14:'partial'}});
+  portal.api.render();
+  for(const html of [portal.app.innerHTML,portal.api.buildReportHtml(environment)]){
+    assert.ok(html.includes('Рекомендовані першочергові дії для власника дослідження'));
+    assert.ok(html.includes('Рекомендовані організаційні дії для власника дослідження'));
+    for(const {step} of summaryPriorities(html))assert.doesNotMatch(step,managerDirective);
+  }
 });
