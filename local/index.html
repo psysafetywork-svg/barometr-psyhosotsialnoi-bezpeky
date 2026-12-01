@@ -4807,7 +4807,16 @@ function profileSummaryModel(analysis,rows){
  for(const group of sharedChecks){
   const codes=group.survey.filter(code=>survey.has(code)&&profileV45Problem(input,code));
   const practiceCodes=practices.has(group.practice)?[group.practice]:[];
-  if(codes.length&&codes.length+practiceCodes.length>1)add(codes,practiceCodes,group.step);
+  if(!codes.length||codes.length+practiceCodes.length<2)continue;
+  const speakingUp=practiceCodes.includes('P14')&&input.P.answers.P14==='partial'&&
+   ['E11','E12'].every(code=>codes.includes(code)&&input.E.metrics[code]?.unfavorable>0);
+  const finding=speakingUp?[
+   'За відповідями працівників, у командах не завжди безпечно говорити про робочі проблеми чи висловлювати незгоду.',
+   'Частина працівників побоюється осуду або приниження, якщо розповість про власну помилку.',
+   'Організаційний чекап показав, що безпечне обговорення робочих питань у командах налагоджено лише частково або нерівномірно.',
+   codes.includes('L09')?sentence(profileSummarySurveyFinding(input,['L09'])):''
+  ].filter(Boolean).join(' '):'';
+  add(codes,practiceCodes,group.step,finding);
  }
 
  for(const code of practices){

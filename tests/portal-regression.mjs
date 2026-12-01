@@ -1379,6 +1379,29 @@ test('profile summary keeps one action next to each signal and matches the expor
   assert.doesNotMatch(JSON.stringify(priorities),/\d|відсотк|інцидентів/);
 });
 
+test('summary uses the approved wording only for the two survey signals and a partial P14',()=>{
+  const finding='За відповідями працівників, у командах не завжди безпечно говорити про робочі проблеми чи висловлювати незгоду. Частина працівників побоюється осуду або приниження, якщо розповість про власну помилку. Організаційний чекап показав, що безпечне обговорення робочих питань у командах налагоджено лише частково або нерівномірно.';
+  const {environment}=setRuntimeScenario({eOverrides:{E11:1,E12:1},pOverrides:{P14:'partial'}});
+  portal.api.render();
+  const priorities=summaryPriorities(portal.app.innerHTML);
+  assert.deepEqual(priorities,summaryPriorities(portal.api.buildReportHtml(environment)));
+  assert.deepEqual(priorities,[{
+    finding,
+    step:'За знеособленими прикладами перевірити, як у командах приймають повідомлення про проблеми чи помилки і який наступний крок пропонують працівникам.',
+  }]);
+  const withManagers=setRuntimeScenario({eOverrides:{E11:1,E12:1},lOverrides:{L09:1},pOverrides:{P14:'partial'}});
+  const combined=summaryPriorities(portal.api.buildReportHtml(withManagers.environment))[0].finding;
+  assert.ok(combined.startsWith(finding+' У відповідях керівників команд'));
+  for(const options of [
+    {eOverrides:{E11:1},pOverrides:{P14:'partial'}},
+    {eOverrides:{E11:1,E12:1},pOverrides:{P14:'full'}},
+    {eOverrides:{E11:1,E12:3},pOverrides:{P14:'partial'}},
+  ]){
+    const {environment:other}=setRuntimeScenario(options);
+    assert.ok(summaryPriorities(portal.api.buildReportHtml(other)).every(item=>!item.finding.includes(finding)));
+  }
+});
+
 test('ordinary partial practices stay in the module and P12 assesses training application',()=>{
   const pOverrides=Object.fromEntries(portal.api.P_LIST.map(({code})=>[code,'partial']));
   const {environment}=setRuntimeScenario({pOverrides});
