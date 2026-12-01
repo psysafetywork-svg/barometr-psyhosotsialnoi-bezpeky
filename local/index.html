@@ -4059,7 +4059,7 @@ function profileV45ModuleHtml(row,mod,interactive=false){
  }).join('')+
   (mod.sharedChannel?'<p>Рекомендацію щодо конфіденційного каналу звернень наведено в <a href="#matrix-3"'+(interactive?' data-a="open-reporting-channel"':'')+'>модулі 3</a>.</p>':'');
  const body=tables+attention+'<section class="pf-card pf-actions"><h4>Рекомендовані організаційні дії</h4>'+profileV45ActionSections(row,mod,interactive,empty)+refs+'</section>';
- const contents=interactive?'<button class="btn ghost small profile-interpretation-toggle" data-a="toggle-detail" data-m="'+row.m+'" aria-expanded="false" aria-controls="matrix-detail-'+row.m+'">Інтерпретація</button><div class="matrix-detail profile-interpretation" id="matrix-detail-'+row.m+'">'+body+'</div>':body;
+ const contents=interactive?'<button class="btn ghost small profile-interpretation-toggle" data-a="toggle-detail" data-m="'+row.m+'" aria-expanded="false" aria-controls="matrix-detail-'+row.m+'">Переглянути інтерпретацію та рекомендації</button><div class="matrix-detail profile-interpretation" id="matrix-detail-'+row.m+'">'+body+'</div>':body;
  return '<section class="pf-module module-card matrix" id="matrix-'+row.m+'"><h3>'+row.m+'. '+h(M[row.m-1])+'</h3>'+contents+'</section>';
 }
 
