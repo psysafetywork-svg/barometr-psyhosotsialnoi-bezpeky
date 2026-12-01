@@ -1484,7 +1484,11 @@ function modal(){
       }else{
         const eOk=m.calc.e.eligible,lOk=m.calc.l.eligible;
         let preview=(eOk&&lOk)?M.map((name,i)=>'<div class="calc-row"><strong>'+(i+1)+'. '+h(name)+'</strong><span>'+chip(m.calc.e.modules[i+1].status,'Працівники')+'</span><span>'+chip(m.calc.l.modules[i+1].status,'Керівники')+'</span></div>').join(''):'';
-        resultHtml='<div class="success-box"><strong>Файл пройшов перевірку.</strong><br>Працівники: '+m.calc.e.totalResponses+'; керівники: '+m.calc.l.totalResponses+'.</div>';
+        const forms = new Intl.PluralRules('uk');
+        const countLabel = (count, labels) => `${count} ${labels[forms.select(count)] || labels.many}`;
+        const totalLabel = countLabel(m.v.total, {one:'анкета', few:'анкети', many:'анкет'});
+        const managerLabel = countLabel(m.v.managers, {one:'анкета керівника', few:'анкети керівників', many:'анкет керівників'});
+        resultHtml=`<div class="success-box"><strong>Файл пройшов перевірку.</strong><br>Усього ${totalLabel}, з них ${managerLabel}.</div>`;
         if(!eOk)resultHtml+='<div class="warning-box"><strong>Недостатньо відповідей працівників</strong><p>Аналіз відповідей працівників для цього робочого середовища поки неможливий: отримано '+m.calc.e.totalResponses+' валідних анкет із необхідних 20. Потрібно отримати ще щонайменше '+m.calc.e.missingResponses+' валідних відповідей.</p></div>';
         if(!lOk){
           const {totalResponses,minimumRequired,missingResponses}=m.calc.l;
