@@ -1736,3 +1736,29 @@ test('one adverse E31 answer can be added from module 7, while the summary remai
   assert.deepEqual([...cards[0].basisCodes],['E31']);
   assert.equal(cards[0].priority,'');
 });
+
+test('C01 wording propagates from the live analysis to a new plan card and spreadsheet',async()=>{
+  const {environment}=setRuntimeScenario({eOverrides:{E05:1,E24:1},pOverrides:{P05:'no',P29:'no'}});
+  const a=portal.api.barometerSemanticInterpretation();
+  const group=portal.api.profileV45ActionGroups(a.modules[1]).find(group=>group.id==='C01');
+  assert.ok(group);
+  const title='Завчасно залучати працівників до змін в організації роботи й оновлювати робочі домовленості';
+  const step='Завчасно пояснити, що саме зміниться в організації роботи, чому і як це вплине на працівників.';
+  assert.equal(group.title,title);
+  const report=portal.api.buildReportHtml(environment);
+  assert.ok(report.includes(title));
+  const button={dataset:{a:'add-routed-action',m:'1',target:'C01'},replaceWith(){}};
+  await portal.listeners.get('click')({target:{closest(){return button}}});
+  const card=portal.api.getState().r.plan[0];
+  assert.equal(card.action,title);
+  assert.ok(card.description.includes(step),card.description);
+  assert.doesNotMatch(card.indicator,/У реальній зміні/);
+  const bytes=Buffer.from(portal.api.planXlsxBytes(portal.api.planRows()));
+  assert.ok(bytes.includes(Buffer.from(title)));
+  assert.ok(bytes.includes(Buffer.from(step)));
+  card.description='Ручний текст власника';
+  card.indicator='Мій показник';
+  const updated=Buffer.from(portal.api.planXlsxBytes(portal.api.planRows()));
+  assert.ok(updated.includes(Buffer.from(card.description)));
+  assert.ok(updated.includes(Buffer.from(card.indicator)));
+});
