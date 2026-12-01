@@ -1403,8 +1403,24 @@ test('approved E31 recommendations distinguish missing, neutral, and adverse ans
     assert.equal(analysis.modules[7].sections.checks.some(x=>x.codes.includes('E31')),signal);
     for(const html of [portal.app.innerHTML,portal.api.buildReportHtml(environment)]){
       assert.equal(html.includes('з боку яких категорій осіб'),pulse);
+      assert.doesNotMatch(html,/Більшість працівників повідомляє, що не стикається з неприйнятним ставленням/);
+      assert.equal(html.includes('<tr class="pf-alert"><th scope="row">E31</th>'),signal);
       if(pulse)assert.doesNotMatch(html,/Перевірити експорт анкет працівників на пропуски|чи зрозумілі працівникам зміст твердження/);
     }
+  }
+  const single=setRuntimeScenario();
+  const rows=surveyRows('E',20);
+  rows[0]={answers:{...rows[0].answers,E31:1}};
+  single.environment.survey.results.e=portal.api.aggregateSource(rows,'E');
+  const analysis=portal.api.barometerSemanticInterpretation();
+  assert.equal(analysis.input.E.metrics.E31.unfavorable,5);
+  assert.ok(analysis.modules[7].problemCodes.includes('E31'));
+  assert.ok(analysis.modules[7].sections.steps.some(step=>step.codes.includes('E31')));
+  portal.api.render();
+  for(const html of [portal.app.innerHTML,portal.api.buildReportHtml(single.environment)]){
+    assert.match(html,/Опитування виявило сигнал про неприйнятне ставлення на роботі/);
+    assert.match(html,/<tr class="pf-alert"><th scope="row">E31<\/th>/);
+    assert.doesNotMatch(html,/Більшість працівників повідомляє, що не стикається з неприйнятним ставленням/);
   }
   const {environment}=setRuntimeScenario({eOverrides:{E31:1},pOverrides:{P13:'no',P15:'no'}});
   const report=portal.api.buildReportHtml(environment);
