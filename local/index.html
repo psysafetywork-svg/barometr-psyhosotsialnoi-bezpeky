@@ -1045,7 +1045,7 @@ function zipStored(files){
   out.set(end,pos);return out
 }
 function planXlsxBytes(rows){
-  const widths=[22,24,48,38,58,16,29,18,50,18,42],lastCol=xlsxColName(Math.max(0,(rows[0]?.length||1)-1));
+  const widths=[26,38,58,16,18,29,18,50],lastCol=xlsxColName(Math.max(0,(rows[0]?.length||1)-1));
   const cols=widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('');
   const rowXml=rows.map((row,ri)=>`<row r="${ri+1}">${row.map((v,ci)=>{
     const ref=xlsxColName(ci)+(ri+1),style=ri===0?1:2;
@@ -1071,9 +1071,18 @@ function planRows(){
     const index=M.indexOf(name);
     return index===-1?M.length:index;
   };
-  const actions=profileV45ExportPlan().sort((a,b)=>moduleRank(a.module)-moduleRank(b.module));
-  return [['Робоче середовище','Модуль','Проблемний аспект','Організаційна дія','Опис дії','Пріоритетність','Відповідальні за виконання','Термін реалізації','Показник виконання','Статус','Підстава'],
-    ...actions.map(x=>[x.envId?((period().envs||[]).find(e=>e.id===x.envId)?.name||'Невідоме середовище'):'Загальна дія',x.module,x.aspect,x.action,x.description||'',x.priority||'',x.owner||'',x.due||'',x.indicator||'',x.status,profileV45PlanSourceLabels(x).join(' · ')])]
+  const priorities=new Map([['Високий',0],['Середній',1],['Низький',2]]);
+  const priorityRank=card=>priorities.get(card.priority)??3;
+  const actions=[...profileV45ExportPlan()].sort((a,b)=>
+    priorityRank(a)-priorityRank(b)||moduleRank(a.module)-moduleRank(b.module)
+  );
+  const environments=new Map((period()?.envs||[]).map(e=>[e.id,e.name]));
+  function environmentName(card){
+    const id=profileV45CardEnvironment(card);
+    return id==='company'?'Уся компанія':environments.get(id)||'Раніше збережене середовище';
+  }
+  return [['Робоче середовище','Назва дії','Опис дії','Пріоритетність','Статус','Відповідальні за виконання','Термін реалізації','Показник виконання'],
+    ...actions.map(x=>[environmentName(x),x.action||'',x.description||'',x.priority||'',x.status||'Не розпочато',x.owner||'',x.due||'',x.indicator||''])]
 }
 function downloadPlanXlsx(){
   const rows=planRows();
