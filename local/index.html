@@ -404,19 +404,34 @@ function start(){let x=load();return `<main class="start"><section class="start-
           <path d="M729 269 L795 215 Q809 208 808 222 L788 249 L741 293 L729 284Z" fill="white" filter="url(#startHeroBlend)"/>
           <circle cx="725.5" cy="280" r="12.1" fill="black"/>
         </mask>
-        <clipPath id="startHeroNeedleShape">
-          <path d="M732 269 L775 239 L800 218 L779 246 L738 280 Z"/>
+        <clipPath id="startHeroHub">
+          <circle cx="725.5" cy="280" r="12.1"/>
         </clipPath>
+        <linearGradient id="startHeroNeedleLight" gradientUnits="userSpaceOnUse" x1="0" y1="-7" x2="0" y2="-97">
+          <stop offset="0" stop-color="#a75a2d"/>
+          <stop offset=".68" stop-color="#ce8957"/>
+          <stop offset=".77" stop-color="#311f18"/>
+          <stop offset="1" stop-color="#171b1b"/>
+        </linearGradient>
+        <linearGradient id="startHeroNeedleShade" gradientUnits="userSpaceOnUse" x1="0" y1="-7" x2="0" y2="-97">
+          <stop offset="0" stop-color="#683317"/>
+          <stop offset=".68" stop-color="#90502d"/>
+          <stop offset=".77" stop-color="#1e1a19"/>
+          <stop offset="1" stop-color="#171b1b"/>
+        </linearGradient>
       </defs>
       <use href="#startHeroArt"/>
-      <!-- Reflect the dial beneath the original needle, then rotate only the needle arm. -->
+      <!-- Restore the dial beneath the old needle using the opposite side of the same image. -->
       <g mask="url(#startHeroOldNeedle)">
         <use href="#startHeroArt" transform="translate(1452 0) scale(-1 1)"/>
         <rect x="711" y="208" width="105" height="96" fill="url(#startHeroReflectionShade)"/>
       </g>
-      <g transform="rotate(-31 725.5 280)">
-        <use href="#startHeroArt" clip-path="url(#startHeroNeedleShape)"/>
+      <!-- Draw the two straight faces around the centreline and retain the original hub. -->
+      <g transform="translate(725.5 280) rotate(17.5)">
+        <path d="M-5.7 -7 L0 -97 L0 -7Z" fill="url(#startHeroNeedleLight)"/>
+        <path d="M0 -7 L0 -97 L5.7 -7Z" fill="url(#startHeroNeedleShade)"/>
       </g>
+      <use href="#startHeroArt" clip-path="url(#startHeroHub)"/>
     </svg></div></div></section></main>`}
 function setup(){return `${bar()}<div class="shell"><div class="hero-mini"><div><p class="eyebrow">Нове дослідження</p><h2>Визначте основні <span>параметри</span></h2><p class="muted">Загальні дані задаються один раз. Робочі середовища можна додати далі.</p></div></div><form id="setup" class="panel"><div class="form-grid"><div class="field"><label for="company">Назва компанії *</label><input id="company" required></div><div class="field"><label for="owner">Власник дослідження *</label><input id="owner" required></div><div class="field"><label for="ps">Початок дослідження *</label><input id="ps" type="date" required></div><div class="field"><label for="pe">Завершення дослідження *</label><input id="pe" type="date" required></div></div><div class="card-actions"><button class="btn primary" type="submit">Зберегти і перейти далі</button><button class="btn ghost" type="button" data-a="start">Назад</button></div></form></div>`}
 function surveyEligibility(e){
