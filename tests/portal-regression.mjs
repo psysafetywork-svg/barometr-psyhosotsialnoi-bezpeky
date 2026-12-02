@@ -696,8 +696,11 @@ test('plan is isolated by period and export contains action description',()=>{
   portal.api.setState({screen:'plan',r,env:null,module:1,modal:null,demo:false,returnResearch:null});
   assert.deepEqual(portal.api.currentPlan().map(action=>action.id),['a1']);
   const rows=portal.api.planRows();
-  assert.equal(rows[0][4],'Опис дії');
-  assert.equal(rows[1][4],'Що саме зробити');
+  portal.api.render();
+  const fields=[...portal.app.innerHTML.matchAll(/<label>([^<]+)<\/label><(?:input|textarea|select) data-f=/g)].map(match=>match[1]);
+  assert.equal(fields.length,7);
+  assert.deepEqual(Array.from(rows[0]),fields);
+  assert.equal(rows[1][1],'Що саме зробити');
   assert.equal(rows.length,2);
 });
 
@@ -713,11 +716,11 @@ test('Excel groups saved actions by module without changing their order in the P
   const state={screen:'plan',r,env:null,module:1,modal:null,demo:false,returnResearch:null};
   portal.api.setState(state);
   const rows=portal.api.planRows().slice(1);
-  assert.deepEqual(Array.from(rows,row=>row[3]),[5,3,9,1,6,8,7,2,4,0,10].map(index=>'Дія '+index));
-  assert.equal(rows.find(row=>row[3]==='Дія 3')[5],'Високий');
+  assert.deepEqual(Array.from(rows,row=>row[0]),[5,3,9,1,6,8,7,2,4,0,10].map(index=>'Дія '+index));
+  assert.equal(rows.find(row=>row[0]==='Дія 3')[2],'Високий');
   assert.deepEqual(r.plan.map(card=>card.action),labels.map((_,index)=>'Дія '+index));
   state.planScopePeriod='period-1';state.planScope='manual';
-  assert.deepEqual(Array.from(portal.api.planRows().slice(1),row=>row[3]),['Дія 0','Дія 10']);
+  assert.deepEqual(Array.from(portal.api.planRows().slice(1),row=>row[0]),['Дія 0','Дія 10']);
 });
 
 test('legacy plan actions are assigned to the period that owns their environment',()=>{
@@ -1741,8 +1744,8 @@ test('Plan and XLSX carry the module steps and evidence, with priority left to t
   assert.ok(group.steps.some(({text})=>text.startsWith('Конфіденційно з’ясувати')));
   assert.equal(card.description,group.steps.map(({text})=>'• '+text).join('\n'));
   assert.deepEqual([...card.basisSources],['E','P']);
-  assert.equal(portal.api.planRows()[1][4],card.description);
-  assert.equal(portal.api.planRows()[1][5],'');
+  assert.equal(portal.api.planRows()[1][1],card.description);
+  assert.equal(portal.api.planRows()[1][2],'');
   assert.equal(card.indicator,group.checks.filter(({kind})=>kind!=='repeat-rule').map(({text})=>'• '+text).join('\n'));
   portal.api.getState().screen='plan';
   portal.api.render();
@@ -1750,8 +1753,8 @@ test('Plan and XLSX carry the module steps and evidence, with priority left to t
   card.priority='Високий';
   card.description='Погоджений власником опис.';
   portal.api.save();
-  assert.equal(portal.api.planRows()[1][4],'Погоджений власником опис.');
-  assert.equal(portal.api.planRows()[1][5],'Високий');
+  assert.equal(portal.api.planRows()[1][1],'Погоджений власником опис.');
+  assert.equal(portal.api.planRows()[1][2],'Високий');
 });
 
 test('one adverse E31 answer can be added from module 7, while the summary remains informational',async()=>{
@@ -1768,7 +1771,7 @@ test('one adverse E31 answer can be added from module 7, while the summary remai
   assert.equal(cards.length,1);
   assert.equal(cards[0].action,'Удосконалити порядок реагування на неприйнятну поведінку');
   assert.match(cards[0].description,/Не запитувати імен/);
-  assert.equal(portal.api.planRows()[1][10],'опитування працівників');
+  assert.equal(portal.api.planRows()[1].length,7);
   assert.deepEqual([...cards[0].basisCodes],['E31']);
   assert.equal(cards[0].priority,'');
 });
@@ -1809,7 +1812,7 @@ test('fairness recommendations are consistent across the profile, report and act
   const button={dataset:{a:'add-routed-action',m:'4',target:group.id},replaceWith(){}};
   await portal.listeners.get('click')({target:{closest(){return button}}});
   const card=portal.api.currentPlan()[0];
-  const description=portal.api.planRows()[1][4];
+  const description=portal.api.planRows()[1][1];
   assert.equal(description,card.description);
   for(const output of [portal.api.barometerSemanticModuleMarkup(portal.api.actualResultModel()[3]),portal.api.buildReportHtml(environment),description]){
     assert.doesNotMatch(output,oldTerminology);
@@ -1857,7 +1860,7 @@ test('E10 safety wording agrees across the profile, action card and XLSX',async(
  assert.ok(card.description.includes(step1)&&card.description.includes(step2));
  assert.ok(card.indicator.includes(check));assert.doesNotMatch(card.indicator,/E10|безпечність роботи/);
  const xlsx=Buffer.from(portal.api.planXlsxBytes(portal.api.planRows()));
- for(const text of [aspect,title,step1,step2,check])assert.ok(xlsx.includes(Buffer.from(text)),text);
+ for(const text of [title,step1,step2,check])assert.ok(xlsx.includes(Buffer.from(text)),text);
 });
 
 test('E14 agreed diagnostic wording appears in the profile, new plan action and XLSX',async()=>{
@@ -1948,7 +1951,7 @@ test('a changed module recommendation updates only the plan fields explicitly se
  const indicator=group.checks.filter(({kind})=>kind!=='repeat-rule').map(({text})=>'• '+text).join('\n');
  assert.deepEqual({...card,profileRecommendation:{...card.profileRecommendation}},{...saved,indicator,profileRecommendation:{...saved.profileRecommendation,indicator}});
  assert.equal(portal.api.load().plan[0].description,saved.description);
- assert.equal(portal.api.planRows()[1][8],indicator);
+ assert.equal(portal.api.planRows()[1][6],indicator);
  assert.match(markup(),/Переглянути зміни/);
 });
 
@@ -1999,7 +2002,7 @@ test('all seven modules give standalone action cards a button, and shared cards 
     assert.equal(card.indicator,bullets(group.checks));
     assert.doesNotMatch(card.indicator,/undefined/);
     const row=portal.api.planRows().at(-1);
-    assert.deepEqual([row[3],row[4],row[8]],[card.action,card.description,card.indicator]);
+    assert.deepEqual([row[0],row[1],row[6]],[card.action,card.description,card.indicator]);
   }
   assert.deepEqual(Array.from(portal.api.currentPlan(),({sourceTarget})=>sourceTarget),['C01','M1-PLAN:followup','M7-PLAN:followup']);
 });
@@ -2016,7 +2019,7 @@ test('confidential reporting terminology stays explicit in the portals, profile,
   }
   const click={dataset:{a:'add-routed-action',m:'3',target:'M3-A3'},replaceWith(){}};
   await portal.listeners.get('click')({target:{closest(){return click}}});
-  const description=portal.api.planRows()[1][4];
+  const description=portal.api.planRows()[1][1];
   assert.ok(description.includes(wording));
   const xlsx=Buffer.from(portal.api.planXlsxBytes(portal.api.planRows()));
   assert.ok(xlsx.includes(Buffer.from(wording)));
