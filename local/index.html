@@ -3253,7 +3253,6 @@ function profileReportingChannelModule(input){
 }
 const PROFILE_V45_SENSITIVE=['E06','E11','E12','E13','E14','E15','E20','E30','E31'];
 const PROFILE_E31_FINDING='У відповідях працівників є сигнал про неприйнятне ставлення на роботі.';
-const PROFILE_E31_LIMIT='Застосовних відповідей недостатньо, щоб оцінити його поширеність.';
 function profileE31LimitedSignal(input){return input.E.eligible&&input.branches.E31==='applicability'&&input.E.limitedE31Signal===true}
 function profileE31LimitedStep(input){
  return input.P.done&&input.P.answers.P15==='no'?
@@ -3686,10 +3685,6 @@ function profileV45BuildUnits(input,routes){
    'Працівники можуть знайти канал для конфіденційних звернень і знають, як ним скористатися. У процедурі визначено, хто приймає звернення, як його неупереджено розглядають і як захищають працівників від тиску після повідомлення.'
   ],['З’ясувати, чи працівники знають, куди повідомляти про неприйнятну поведінку, і чи довіряють каналу для конфіденційних звернень і неупередженості розгляду.'],PROFILE_E31_PLAN_ACTION);
   u.checks.push(...profileV45Copy(['negative','partial'].includes(e31)?'E31-R1':'E31-R2',checksField));u.route=PROFILE_E31_PLAN_ACTION;add(u);
- }else if(['sample','applicability'].includes(e31)){
-  const steps=e31==='applicability'?profileV45Copy('E31-DATA','Дія Б'):
-   [...profileV45Copy('E31-DATA','Дія А'),...profileV45Copy('E31-DATA','Спільний наступний пункт')];
-  const u=profileV45Unit('E31',steps,[],[],'E31-DATA');u.profileOnly=true;add(u);
  }
  for(const p of P_LIST){
   if(!input.P.done||['full','partial','no'].includes(input.P.answers[p.code])||(p.code==='P15'&&channelModule&&input.P.answers.P15==='insufficient'))continue;
@@ -3856,10 +3851,7 @@ function profileV45Module(input,mid,units,actions,p12Scenario){
   }else if(ans==='no'){addAlign(profileV45Copy('E21-P26-CONCLUSIONS','Висновок Д')[0]);explained.add('P26')}
  }
  if(mid===7){
-  const b=input.branches.E31,m=input.E.metrics?.E31;
-  const variant=b==='negative'?2:['mixed','favorable','partial'].includes(b)?(m.unfavorable>0?3:null):(b==='sample'||(b==='applicability'&&!input.E.majorityNotApplicable?.E31))?5:null;
-  if(profileE31LimitedSignal(input))addAlign(PROFILE_E31_FINDING+' '+PROFILE_E31_LIMIT);
-   else if(variant)addAlign(profileV45Copy('E31-C'+variant,'Висновок')[0]);
+  if(profileE31Signal(input))addAlign(PROFILE_E31_FINDING);
   explained.add('E31');
  }
  const allFavorable=survey.every(x=>['favorable','absent'].includes(input.branches[x.code]))&&survey.some(x=>input.branches[x.code]==='favorable')&&practices.every(x=>input.P.answers[x.code]==='full')&&input.P.done&&!ownUnits.length;
@@ -3921,10 +3913,10 @@ function profileV45Module(input,mid,units,actions,p12Scenario){
  for(const source of ['E','L']){
   if(!input[source].total)notes.push(source==='E'?'Немає відповідей працівників.':'Немає відповідей керівників.');
   else if(!input[source].eligible)notes.push(`${source==='E'?'Працівники':'Керівники'}: отримано ${input[source].total} валідних анкет; недостатня вибірка. Деталі тверджень цього джерела не інтерпретуються.`);
-  else {const missing=survey.filter(x=>x.source===source&&input.branches[x.code]==='applicability'&&!input[source].majorityNotApplicable?.[x.code]&&!(x.code==='E31'&&profileE31LimitedSignal(input)));if(missing.length)notes.push(`За цими питаннями недостатньо застосовних даних для оцінювання: ${missing.map(x=>profileV45InlineLabel(x.code)).join('; ')}.`)}
+  else {const missing=survey.filter(x=>x.source===source&&input.branches[x.code]==='applicability'&&!input[source].majorityNotApplicable?.[x.code]&&x.code!=='E31');if(missing.length)notes.push(`За цими питаннями недостатньо застосовних даних для оцінювання: ${missing.map(x=>profileV45InlineLabel(x.code)).join('; ')}.`)}
  }
 
- const notApplicable=survey.filter(item=>input[item.source].majorityNotApplicable?.[item.code]&&!(item.code==='E31'&&profileE31LimitedSignal(input)));
+ const notApplicable=survey.filter(item=>input[item.source].majorityNotApplicable?.[item.code]&&item.code!=='E31');
  if(notApplicable.length){
   for(const {code,source,text} of notApplicable){
    const {total,majorityNotApplicable}=input[source];
@@ -4244,7 +4236,9 @@ function profileItemTable(row,source,sr){
   const metric=result?.items?.[item.code],state=profilePracticeState(item.code),index=PROFILE_PRACTICES.indexOf(state);
   const critical=practice&&(CRITICAL_P.has(item.code)||(item.code==='P40'&&barometerRuntimeInput().P.p40Applicable));
   const flag=practice?row.p==='Буря'&&state==='no':metric?.adequate&&metric.status==='Буря';
-  const value=practice?'<span class="pf-practice pf-status-'+(index<0?3:index)+'">'+PROFILE_PRACTICE_LABELS[index<0?3:index]+'</span>':profileSurveyBar(metric?.adequate&&result.detailAllowed!==false?metric:null,counts);
+  const value=practice?'<span class="pf-practice pf-status-'+(index<0?3:index)+'">'+PROFILE_PRACTICE_LABELS[index<0?3:index]+'</span>':item.code==='E31'&&metric?.adequate===false&&result.detailAllowed!==false?
+   '<div class="pf-strip pf-color-3" aria-hidden="true"></div><small>Туман</small>':
+   profileSurveyBar(metric?.adequate&&result.detailAllowed!==false?metric:null,counts);
   const denominator=!practice&&metric?.adequate&&result.detailAllowed!==false&&metric.applicable<result.totalResponses
    ?'<small class="pf-item-denominator">Застосовні відповіді: '+metric.applicable+' із '+result.totalResponses+'</small>':'';
   return '<tr'+(flag?' class="pf-alert"':'')+'><th scope="row">'+h(item.code)+(critical?' <b class="pf-critical">(К)</b>':'')+'</th><td>'+h(item.code==='P38'?P38_TEXT:item.text)+'</td><td>'+value+denominator+'</td></tr>';
@@ -4994,10 +4988,6 @@ function profileSummaryModel(analysis,rows){
    'у відповідях працівників є сигнали про неприйнятне ставлення та побоювання щодо наслідків повідомлення про нього':
    'у відповідях працівників є сигнал про '+surveyTopics.join(' та про '),checkupFinding].filter(Boolean);
   const limited=survey.has('E31')&&profileE31LimitedSignal(input);
-   if(limited){
-    evidence[0]+='. '+PROFILE_E31_LIMIT.slice(0,-1);
-    if(evidence[1])evidence[1]=evidence[1][0].toLocaleUpperCase('uk')+evidence[1].slice(1);
-   }
    const step=limited?profileE31LimitedStep(input):survey.has('E31')?[
    'Разом із працівниками або їхніми представниками оцінити, у яких робочих ситуаціях, у яких формах і з боку кого може виникати неприйнятна поведінка.',
    'За результатами підготувати й погодити з керівництвом політику запобігання або оновлення до неї та заходи для виявлених ситуацій. У процедурі реагування забезпечити канал для конфіденційних звернень поза прямою лінією підпорядкування, неупереджений розгляд звернень і захист від негативних наслідків.',
@@ -5009,7 +4999,7 @@ function profileSummaryModel(analysis,rows){
    channel==='full'?
     'Перевірити доступність каналу для конфіденційних звернень щодо неприйнятної поведінки та порядок захисту від негативних наслідків звернення':
     'З’ясувати у відповідальних за розгляд звернень, чи діє канал для конфіденційних звернень щодо неприйнятної поведінки поза лінією підпорядкування і як захищено заявників';
-  add(['E31','E15'],p,step,evidence.join(limited?'. ':', а '));
+  add(['E31','E15'],p,step,evidence.join(', а '));
  }
 
  const emergencySurvey=emergencyCodes.filter(code=>survey.has(code));

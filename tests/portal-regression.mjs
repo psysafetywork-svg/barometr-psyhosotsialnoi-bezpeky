@@ -1616,7 +1616,7 @@ test('profile export respects source availability, item privacy, plan period and
 });
 
 test('approved E31 recommendations distinguish missing, neutral, and adverse answers',()=>{
-  for(const [answer,pulse,signal] of [['NA',true,false],[3,false,false],[5,false,false],[1,false,true]]){
+  for(const [answer,pulse,signal] of [['NA',false,false],[3,false,false],[5,false,false],[1,false,true]]){
     const {environment}=setRuntimeScenario({eOverrides:{E31:answer}});
     portal.api.render();
     const analysis=portal.api.barometerSemanticInterpretation();
@@ -2069,27 +2069,32 @@ test('P12 management support flows from both kinds of profile to new Plan cards 
 });
 
 
-test('E31 retains a qualitative warning when applicability is limited without exposing counts',()=>{
- const warning='Застосовних відповідей недостатньо, щоб оцінити його поширеність.';
+test('E31 presents only a confidential signal and action, independent of scoring adequacy',()=>{
  const signal='У відповідях працівників є сигнал про неприйнятне ставлення на роботі.';
+ const prohibited=/поширеність|Більшість працівників повідомляє, що не стикається|з боку яких категорій осіб|25 із 40/;
  const before=Array(25).fill('NA');
  for(const [p15,step] of [['full',/На умовному прикладі перевірити/],['no',/Запровадити канал для конфіденційних звернень/],['partial',/На умовному прикладі перевірити/],['insufficient',/На умовному прикладі перевірити/]]){
   const {environment}=setRuntimeScenario({eCount:40,eOverrides:{E31:[...before,1]},pOverrides:{P15:p15}});
   const mod=portal.api.barometerSemanticInterpretation().modules[7];
-  assert.ok(mod.sections.alignment.includes(signal+' '+warning));
+  assert.ok(mod.sections.alignment.includes(signal));
   assert.ok(mod.sections.steps.some(entry=>entry.codes.includes('E31')&&step.test(entry.text)));
-  assert.doesNotMatch(mod.lead,/25 із 40|Більшість працівників повідомляє, що не стикається/);
   const report=portal.api.buildReportHtml(environment),entries=summaryPriorities(report);
-  assert.equal(entries.filter(x=>x.finding.includes(warning)).length,1);
-  assert.match(entries.find(x=>x.finding.includes(warning)).step,step);
-  assert.ok(report.includes(signal+' '+warning));
-  assert.doesNotMatch(report.match(/<tr[^>]*><th scope="row">E31<\/th>[\s\S]*?<\/tr>/)[0],/Застосовні відповіді:|%|25 із 40/);
+  const entry=entries.filter(x=>x.finding.startsWith(signal.slice(0,-1)));
+  assert.equal(entry.length,1);
+  assert.match(entry[0].step,step);
+  const row=report.match(/<tr[^>]*><th scope="row">E31<\/th>[\s\S]*?<\/tr>/)[0];
+  assert.match(row,/pf-color-3[^>]*><\/div><small>Туман<\/small>/);
+  assert.doesNotMatch(row,/Застосовні відповіді:|%/);
+  assert.doesNotMatch(report,prohibited);
  }
- for(const [eCount,answers,expected] of [[40,before,false],[40,[1,...Array(31).fill('NA')],false],[19,[1],false],[40,[1],true]]){
+ for(const [eCount,answers,expected,fog] of [[40,before,false,true],[40,[1,...Array(31).fill('NA')],false,true],[19,[1],false,false],[40,[1],true,false],[40,[5],false,false]]){
   const {environment}=setRuntimeScenario({eCount,eOverrides:{E31:answers}});
+  const mod=portal.api.barometerSemanticInterpretation().modules[7];
   const report=portal.api.buildReportHtml(environment);
   assert.equal(summaryPriorities(report).some(x=>x.finding===signal),expected);
-  assert.doesNotMatch(report,/Більшість працівників повідомляє, що не стикається/);
-  assert.ok(!report.includes(warning));
+  assert.equal(mod.sections.alignment.includes(signal),expected);
+  assert.equal(mod.sections.steps.some(x=>x.codes.includes('E31')),expected);
+  if(fog)assert.match(report.match(/<tr[^>]*><th scope="row">E31<\/th>[\s\S]*?<\/tr>/)[0],/<small>Туман<\/small>/);
+  assert.doesNotMatch(report,prohibited);
  }
 });
