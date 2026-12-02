@@ -2067,3 +2067,29 @@ test('P12 management support flows from both kinds of profile to new Plan cards 
     for(const t of [title,step1,step2,last,check])assert.ok(xlsx.includes(Buffer.from(t)),t);
   }
 });
+
+
+test('E31 retains a qualitative warning when applicability is limited without exposing counts',()=>{
+ const warning='Застосовних відповідей недостатньо, щоб оцінити його поширеність.';
+ const signal='У відповідях працівників є сигнал про неприйнятне ставлення на роботі.';
+ const before=Array(25).fill('NA');
+ for(const [p15,step] of [['full',/На умовному прикладі перевірити/],['no',/Запровадити канал для конфіденційних звернень/],['partial',/На умовному прикладі перевірити/],['insufficient',/На умовному прикладі перевірити/]]){
+  const {environment}=setRuntimeScenario({eCount:40,eOverrides:{E31:[...before,1]},pOverrides:{P15:p15}});
+  const mod=portal.api.barometerSemanticInterpretation().modules[7];
+  assert.ok(mod.sections.alignment.includes(signal+' '+warning));
+  assert.ok(mod.sections.steps.some(entry=>entry.codes.includes('E31')&&step.test(entry.text)));
+  assert.doesNotMatch(mod.lead,/25 із 40|Більшість працівників повідомляє, що не стикається/);
+  const report=portal.api.buildReportHtml(environment),entries=summaryPriorities(report);
+  assert.equal(entries.filter(x=>x.finding.includes(warning)).length,1);
+  assert.match(entries.find(x=>x.finding.includes(warning)).step,step);
+  assert.ok(report.includes(signal+' '+warning));
+  assert.doesNotMatch(report.match(/<tr[^>]*><th scope="row">E31<\/th>[\s\S]*?<\/tr>/)[0],/Застосовні відповіді:|%|25 із 40/);
+ }
+ for(const [eCount,answers,expected] of [[40,before,false],[40,[1,...Array(31).fill('NA')],false],[19,[1],false],[40,[1],true]]){
+  const {environment}=setRuntimeScenario({eCount,eOverrides:{E31:answers}});
+  const report=portal.api.buildReportHtml(environment);
+  assert.equal(summaryPriorities(report).some(x=>x.finding===signal),expected);
+  assert.doesNotMatch(report,/Більшість працівників повідомляє, що не стикається/);
+  assert.ok(!report.includes(warning));
+ }
+});
