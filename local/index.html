@@ -1045,7 +1045,7 @@ function zipStored(files){
   out.set(end,pos);return out
 }
 function planXlsxBytes(rows){
-  const widths=[22,24,48,38,58,16,22,18,50,18,42],lastCol=xlsxColName(Math.max(0,(rows[0]?.length||1)-1));
+  const widths=[22,24,48,38,58,16,29,18,50,18,42],lastCol=xlsxColName(Math.max(0,(rows[0]?.length||1)-1));
   const cols=widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('');
   const rowXml=rows.map((row,ri)=>`<row r="${ri+1}">${row.map((v,ci)=>{
     const ref=xlsxColName(ci)+(ri+1),style=ri===0?1:2;
@@ -1072,7 +1072,7 @@ function planRows(){
     return index===-1?M.length:index;
   };
   const actions=profileV45ExportPlan().sort((a,b)=>moduleRank(a.module)-moduleRank(b.module));
-  return [['Робоче середовище','Модуль','Проблемний аспект','Організаційна дія','Опис дії','Пріоритетність','Відповідальний','Термін реалізації','Показник виконання','Статус','Підстава'],
+  return [['Робоче середовище','Модуль','Проблемний аспект','Організаційна дія','Опис дії','Пріоритетність','Відповідальні за виконання','Термін реалізації','Показник виконання','Статус','Підстава'],
     ...actions.map(x=>[x.envId?((period().envs||[]).find(e=>e.id===x.envId)?.name||'Невідоме середовище'):'Загальна дія',x.module,x.aspect,x.action,x.description||'',x.priority||'',x.owner||'',x.due||'',x.indicator||'',x.status,profileV45PlanSourceLabels(x).join(' · ')])]
 }
 function downloadPlanXlsx(){
@@ -1250,7 +1250,7 @@ function plan(){
           <option ${x.status==='У роботі'?'selected':''}>У роботі</option>
           <option ${x.status==='Виконано'?'selected':''}>Виконано</option>
         </select></div>
-        <div class="field"><label>Відповідальний</label><input data-f="owner" value="${h(x.owner||'')}"></div>
+        <div class="field"><label>Відповідальні за виконання</label><input data-f="owner" value="${h(x.owner||'')}"></div>
         <div class="field"><label>Термін реалізації</label><input data-f="due" value="${h(x.due||'')}"></div>
         <div class="field full"><label>Показник виконання</label><textarea data-f="indicator" data-autogrow="1" rows="3" placeholder="Як буде зрозуміло, що дію виконано або вона дала очікуваний результат">${h(x.indicator||'')}</textarea></div>
       </div>
@@ -1546,7 +1546,7 @@ function modal(){
       <div class="field"><label>Робоче середовище</label><select id="ma-env"><option value="">Загальна дія для компанії</option>${(period()?.envs||[]).map(e=>`<option value="${h(e.id)}" ${S.env===e.id?'selected':''}>${h(e.name)}</option>`).join('')}</select></div>
       <div class="field"><label>Пріоритетність</label><select id="ma-priority"><option value="">Оберіть пріоритетність</option><option>Високий</option><option>Середній</option><option>Низький</option></select></div>
       <div class="field"><label>Статус</label><select id="ma-status"><option>Не розпочато</option><option>У роботі</option><option>Виконано</option></select></div>
-      <div class="field"><label>Відповідальний</label><input id="ma-owner"></div>
+      <div class="field"><label>Відповідальні за виконання</label><input id="ma-owner"></div>
       <div class="field"><label>Термін реалізації</label><input id="ma-due"></div>
       <div class="field full"><label>Показник виконання</label><input id="ma-indicator"></div>
     </div>
