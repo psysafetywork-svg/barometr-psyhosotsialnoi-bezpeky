@@ -4994,7 +4994,10 @@ function profileSummaryModel(analysis,rows){
    'у відповідях працівників є сигнали про неприйнятне ставлення та побоювання щодо наслідків повідомлення про нього':
    'у відповідях працівників є сигнал про '+surveyTopics.join(' та про '),checkupFinding].filter(Boolean);
   const limited=survey.has('E31')&&profileE31LimitedSignal(input);
-   if(limited)evidence[0]+='. '+PROFILE_E31_LIMIT.slice(0,-1);
+   if(limited){
+    evidence[0]+='. '+PROFILE_E31_LIMIT.slice(0,-1);
+    if(evidence[1])evidence[1]=evidence[1][0].toLocaleUpperCase('uk')+evidence[1].slice(1);
+   }
    const step=limited?profileE31LimitedStep(input):survey.has('E31')?[
    'Разом із працівниками або їхніми представниками оцінити, у яких робочих ситуаціях, у яких формах і з боку кого може виникати неприйнятна поведінка.',
    'За результатами підготувати й погодити з керівництвом політику запобігання або оновлення до неї та заходи для виявлених ситуацій. У процедурі реагування забезпечити канал для конфіденційних звернень поза прямою лінією підпорядкування, неупереджений розгляд звернень і захист від негативних наслідків.',
