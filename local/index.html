@@ -1071,7 +1071,11 @@ function planRows(){
     const index=M.indexOf(name);
     return index===-1?M.length:index;
   };
-  const actions=profileV45ExportPlan().sort((a,b)=>moduleRank(a.module)-moduleRank(b.module));
+  const priorities=new Map([['Високий',0],['Середній',1],['Низький',2]]);
+  const priorityRank=card=>priorities.get(card.priority)??3;
+  const actions=[...profileV45ExportPlan()].sort((a,b)=>
+    priorityRank(a)-priorityRank(b)||moduleRank(a.module)-moduleRank(b.module)
+  );
   const environments=new Map((period()?.envs||[]).map(e=>[e.id,e.name]));
   function environmentName(card){
     const id=profileV45CardEnvironment(card);

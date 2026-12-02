@@ -705,24 +705,25 @@ test('plan is isolated by period and export contains action description',()=>{
   assert.equal(rows.length,2);
 });
 
-test('Excel groups saved actions by module without changing their order in the Plan',()=>{
+test('Excel sorts saved actions by priority then module without changing their order in the Plan',()=>{
   const {M}=portal.api;
   const labels=['Ручна дія',M[2],M[5],M[1],M[6],M[0],M[2],M[4],M[3],M[1],'Ручна дія'];
+  const priorities=['','Середній','Високий','Високий','','Низький','Середній','Низький','Середній','','Високий'];
   const r=research({plan:labels.map((label,index)=>({
     id:'action-'+index,periodId:'period-1',envId:null,
     module:label==='Ручна дія'?'Додано вручну':label,
-    action:'Дія '+index,priority:index===3?'Високий':'',
+    action:'Дія '+index,priority:priorities[index],
     status:'Не розпочато'
   }))});
   const state={screen:'plan',r,env:null,module:1,modal:null,demo:false,returnResearch:null};
   portal.api.setState(state);
   const rows=portal.api.planRows().slice(1);
   assert.ok(rows.every(row=>row[0]==='Уся компанія'));
-  assert.deepEqual(Array.from(rows,row=>row[1]),[5,3,9,1,6,8,7,2,4,0,10].map(index=>'Дія '+index));
+  assert.deepEqual(Array.from(rows,row=>row[1]),[3,2,10,1,6,8,5,7,9,4,0].map(index=>'Дія '+index));
   assert.equal(rows.find(row=>row[1]==='Дія 3')[3],'Високий');
   assert.deepEqual(r.plan.map(card=>card.action),labels.map((_,index)=>'Дія '+index));
   state.planScopePeriod='period-1';state.planScope='manual';
-  assert.deepEqual(Array.from(portal.api.planRows().slice(1),row=>row[1]),['Дія 0','Дія 10']);
+  assert.deepEqual(Array.from(portal.api.planRows().slice(1),row=>row[1]),['Дія 10','Дія 0']);
 });
 
 test('legacy plan actions are assigned to the period that owns their environment',()=>{
