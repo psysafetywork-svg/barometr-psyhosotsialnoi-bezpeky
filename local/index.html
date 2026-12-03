@@ -3277,6 +3277,12 @@ function profileV45ClarificationQuestions(codes,opening='З’ясувати'){
   :PROFILE_V45_FOLLOWUP[code]||PROFILE_V45_CLARIFICATIONS[code]);
 }
 // Follow-up wording adds information the survey item cannot supply.
+const PROFILE_E03_ANONYMOUS_TOPIC='З’ясувати на прикладі недавніх завдань, як працівники визначають, що виконувати насамперед, коли пріоритети зрозумілі та коли їх доводиться уточнювати.';
+const PROFILE_V45_TRUST_SIGNALS=['E11','E15','E30','E31'];
+function profileV45AnonymousClarification(codes,input){
+ const topics=codes.map(code=>code==='E03'?PROFILE_E03_ANONYMOUS_TOPIC:profileV45ClarificationSteps([code],input)[0]);
+ return `За потреби провести коротке анонімне пульс-опитування, щоб визначити, які зміни в організації роботи потрібні. ${topics.join(' ')} Збирати відповіді без імен і деталей, за якими можна впізнати людину. Якщо в малій групі неможливо забезпечити анонімність, запропонувати добровільне індивідуальне звернення через канал для конфіденційних звернень і пояснити межі конфіденційності.`;
+}
 const PROFILE_L04_TIME_CONSTRAINTS='З’ясувати, які завдання й організаційні вимоги обмежують час керівників на індивідуальні розмови з працівниками.';
 function profileV45ClarificationSteps(codes,input){
  if(codes.includes('L04')&&input.branches.L04==='negative'){
@@ -3289,7 +3295,7 @@ function profileV45ConversationGuidance(source){
  return source==='E'?guidance+' Якщо після розмов незрозуміло, наскільки поширена перешкода, провести анонімне пульс-опитування за умови захисту анонімності.':guidance;
 }
 function profileV45ClarificationUnits(input,routes,onlyModule=null){
- const out=[],trustConcern=['E11','E15','E30','E31'].some(c=>profileV45NeedsClarification(input,c));
+ const out=[],trustConcern=PROFILE_V45_TRUST_SIGNALS.some(c=>profileV45NeedsClarification(input,c));
  for(let mid=1;mid<=7;mid++)for(const source of ['E','L']){
   if(onlyModule&&mid!==onlyModule)continue;
   const codes=SURVEY_ITEMS.filter(({module,source:itemSource,code})=>{
@@ -3303,10 +3309,10 @@ function profileV45ClarificationUnits(input,routes,onlyModule=null){
    const route=key.split('|')[0],own=codes.filter(c=>group(c)===key);
    const sensitive=source==='E'&&(trustConcern||own.some(c=>PROFILE_V45_SENSITIVE.includes(c)));
    let text;
-   if(own.length===1&&['E03','L04'].includes(own[0])){
+   if(!sensitive&&own.length===1&&['E03','L04'].includes(own[0])){
     text=profileV45ClarificationSteps(own,input)[0];
    }else if(sensitive){
-    text=`За потреби провести коротке анонімне пульс-опитування, щоб визначити, які зміни в організації роботи потрібні. ${profileV45ClarificationSteps(own,input).join(' ')} Збирати відповіді без імен і деталей, за якими можна впізнати людину. Якщо в малій групі неможливо забезпечити анонімність, запропонувати добровільне індивідуальне звернення через канал для конфіденційних звернень і пояснити межі конфіденційності.`;
+    text=profileV45AnonymousClarification(own,input);
    }else{
     text=`Запропонувати короткі добровільні конфіденційні розмови ${source==='E'?'з працівниками':'з керівниками команд'}. ${profileV45ClarificationSteps(own,input).join(' ')} ${profileV45ConversationGuidance(source)}`;
    }
@@ -4088,7 +4094,10 @@ function profileV45ActionGroups(mod){
   }else{
    target=group(additional,unit,'Уточнити, що потрібно вдосконалити в організації роботи');
   }
-  target.steps.push(entry);
+  const conditional=unit.startsWith('clarify:')?target.steps.findIndex(step=>step.text.startsWith('Якщо ')&&
+   entry.codes.some(code=>['E03','L04'].includes(code)&&step.units.includes('legacy:'+code))):-1;
+  if(conditional>=0)target.steps.splice(conditional,0,entry);
+  else target.steps.push(entry);
  }
  for(const entry of checks){
   if(entry.route){forRoute(entry.route).checks.push(entry);continue}
@@ -4951,11 +4960,12 @@ const PROFILE_SUMMARY_WORKPLACE_ACTIONS={
 };
 
 function profileSummarySurveyAction(input,codes){
+ const trustConcern=PROFILE_V45_TRUST_SIGNALS.some(code=>profileV45NeedsClarification(input,code));
+ if(codes.length===1&&codes[0]==='E03'&&trustConcern)return profileV45AnonymousClarification(codes,input);
  if(codes.length===1&&['E03','L04','E32','E30'].includes(codes[0]))return profileV45ClarificationSteps(codes,input)[0];
  const directAction=codes.length===1&&PROFILE_SUMMARY_WORKPLACE_ACTIONS[codes[0]];
  if(directAction)return directAction;
  const audiences=new Set(codes.map(code=>code[0]));
- const trustConcern=['E11','E15','E30','E31'].some(code=>profileV45NeedsClarification(input,code));
  const sensitive=audiences.has('E')&&(trustConcern||codes.some(code=>PROFILE_V45_SENSITIVE.includes(code)));
  const audience=audiences.size===2?'працівниками й керівниками команд':audiences.has('E')?'працівниками':'керівниками команд';
  const topics=codes.map(code=>{

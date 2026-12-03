@@ -2121,3 +2121,31 @@ test('profile clarifies priorities, time for individual conversations and compou
   }
  }
 });
+
+test('E03 and partial L04 ask first in profile, PDF and newly saved plan cards',async()=>{
+ for(const [scenario,module,id,first,second] of [
+  [{eOverrides:{E03:3}},1,'M1-A2','Обговорити з працівниками на прикладі недавніх завдань','Якщо працівники вкажуть на труднощі'],
+  [{lOverrides:{L04:3}},2,'M2-D3','чи вистачає часу на індивідуальні розмови','Якщо розмови доводиться відкладати'],
+  [{eOverrides:{E03:3,E31:1}},1,'M1-A2','провести коротке анонімне пульс-опитування','Якщо працівники вкажуть на труднощі']
+ ]){
+  const {environment}=setRuntimeScenario(scenario);
+  const a=portal.api.barometerSemanticInterpretation();
+  const group=portal.api.profileV45ActionGroups(a.modules[module]).find(g=>g.id===id);
+  const ordered=t=>assert.ok(t.includes(first)&&t.includes(second)&&t.indexOf(first)<t.indexOf(second),t);
+  ordered(group.steps.map(s=>s.text).join('\n'));
+  portal.api.render();
+  for(const html of [portal.app.innerHTML,portal.api.buildReportHtml(environment)]){
+   const end=html.lastIndexOf(second),start=html.lastIndexOf(first);
+   assert.ok(start>=0&&end>start,[module,start,end].join(' '));
+   if(scenario.eOverrides?.E31)assert.doesNotMatch(html,/Обговорити з працівниками на прикладі недавніх завдань/);
+  }
+  const button={dataset:{a:'add-routed-action',m:String(module),target:id},replaceWith(){}};
+  await portal.listeners.get('click')({target:{closest(){return button}}});
+  const card=portal.api.getState().r.plan[0];
+  ordered(card.description);
+  if(scenario.eOverrides?.E31){
+   assert.match(card.description,/без імен і деталей/);
+   assert.match(card.description,/канал для конфіденційних звернень/);
+  }
+ }
+});
