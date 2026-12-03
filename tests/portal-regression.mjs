@@ -2098,3 +2098,26 @@ test('E31 presents only a confidential signal and action, independent of scoring
   assert.doesNotMatch(report,prohibited);
  }
 });
+
+test('profile clarifies priorities, time for individual conversations and compound items before selecting a measure',()=>{
+ const allPartial='усі працівники, які оцінили це твердження';
+ for(const [scenario,expected,absent] of [
+  [{eOverrides:{E03:3}},['Обговорити з працівниками на прикладі недавніх завдань',allPartial],[]],
+  [{eOverrides:{E03:[5,...Array(19).fill(3)]}},['Обговорити з працівниками на прикладі недавніх завдань'],[allPartial]],
+  [{lOverrides:{L04:3}},['чи вистачає часу на індивідуальні розмови'],['організаційні вимоги обмежують час']],
+  [{lOverrides:{L04:1}},['організаційні вимоги обмежують час'],['достатньо часу, знань і навичок']],
+  [{eOverrides:{E30:1,E32:3}},['побоювання щодо конфіденційності звернення','чи виникають труднощі з доступом до робочого місця'],[]],
+  [{pOverrides:{P16:'partial',P38:'partial'}},['На умовному прикладі пройти шлях від подання звернення','коли оцінювали ризики, як планували заходи'],[]],
+  [{},[],[allPartial,'організаційні вимоги обмежують час','На умовному прикладі пройти шлях від подання звернення']],
+ ]){
+  const {environment}=setRuntimeScenario(scenario);
+  const report=portal.api.buildReportHtml(environment);
+  for(const text of expected)assert.ok(report.includes(text),text);
+  for(const text of absent)assert.ok(!report.includes(text),text);
+  if(scenario.pOverrides){
+   portal.api.getState().env=null;
+   const company=portal.api.buildReportHtml({scope:'company',id:null,name:'Компанія'});
+   for(const text of expected)assert.ok(company.includes(text),text);
+  }
+ }
+});
